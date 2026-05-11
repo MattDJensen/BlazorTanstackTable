@@ -1,0 +1,69 @@
+﻿@page "/"
+
+<PageTitle>Home</PageTitle>
+
+<h1>Blazor TanStack Table</h1>
+
+<p class="intro">
+    A first-pass Razor component API for defining columns and styling the rendered table.
+</p>
+
+<TanStackTable TItem="Person"
+               Items="@People"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    <TanStackColumn TItem="Person"
+                    Id="name"
+                    Header="Name"
+                    Value="@(person => person.Name)"
+                    HeaderClass="sample-table__header sample-table__header--name"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="Person"
+                    Id="role"
+                    Header="Role"
+                    Value="@(person => person.Role)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="Person"
+                    Id="status"
+                    Header="Status"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="person">
+            <span class="status-pill @person.StatusClass">@person.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+
+    <TanStackColumn TItem="Person"
+                    Id="score"
+                    Header="Score"
+                    Value="@(person => person.Score)"
+                    HeaderClass="sample-table__header sample-table__header--numeric"
+                    CellClass="sample-table__cell sample-table__cell--numeric"
+                    CellStyleSelector="GetScoreStyle" />
+</TanStackTable>
+
+@code {
+    private static readonly Person[] People =
+    [
+        new("Ada Lovelace", "Systems Architect", "Active", "status-pill--active", 98),
+        new("Grace Hopper", "Compiler Lead", "Active", "status-pill--active", 94),
+        new("Katherine Johnson", "Flight Analyst", "Review", "status-pill--review", 91),
+        new("Margaret Hamilton", "Reliability Lead", "Paused", "status-pill--paused", 87)
+    ];
+
+    private static string GetRowClass(Person person, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private static string GetScoreStyle(Person person, int index)
+    {
+        return person.Score >= 95 ? "font-weight: 700; color: #166534;" : string.Empty;
+    }
+
+    private sealed record Person(string Name, string Role, string Status, string StatusClass, int Score);
+}

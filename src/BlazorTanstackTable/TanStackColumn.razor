@@ -1,0 +1,71 @@
+@typeparam TItem
+@implements IDisposable
+
+@code {
+    [CascadingParameter]
+    internal TanStackTable<TItem>? Table { get; set; }
+
+    [Parameter, EditorRequired]
+    public string Id { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Header { get; set; }
+
+    [Parameter]
+    public RenderFragment? HeaderTemplate { get; set; }
+
+    [Parameter]
+    public RenderFragment<TItem>? CellTemplate { get; set; }
+
+    [Parameter]
+    public Func<TItem, object?>? Value { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? HeaderClass { get; set; }
+
+    [Parameter]
+    public string? HeaderStyle { get; set; }
+
+    [Parameter]
+    public string? CellClass { get; set; }
+
+    [Parameter]
+    public string? CellStyle { get; set; }
+
+    [Parameter]
+    public Func<TItem, int, string?>? CellClassSelector { get; set; }
+
+    [Parameter]
+    public Func<TItem, int, string?>? CellStyleSelector { get; set; }
+
+    protected override void OnInitialized()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumn<TItem>)} must be declared inside a {nameof(TanStackTable<TItem>)}.");
+        }
+
+        if (string.IsNullOrWhiteSpace(Id))
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumn<TItem>)} requires a non-empty {nameof(Id)}.");
+        }
+
+        Table.RegisterColumn(this);
+    }
+
+    internal object? GetValue(TItem item)
+    {
+        return Value?.Invoke(item);
+    }
+
+    public void Dispose()
+    {
+        Table?.UnregisterColumn(this);
+    }
+}

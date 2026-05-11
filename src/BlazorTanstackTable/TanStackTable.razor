@@ -1,0 +1,159 @@
+@typeparam TItem
+
+<CascadingValue Value="this" IsFixed="true">
+    @ChildContent
+</CascadingValue>
+
+<table class="@Class" style="@Style" @attributes="AdditionalAttributes">
+    <thead class="@HeaderClass" style="@HeaderStyle">
+        <tr class="@HeaderRowClass" style="@HeaderRowStyle">
+            @foreach (var column in _columns)
+            {
+                <th class="@column.HeaderClass" style="@column.HeaderStyle" scope="col">
+                    @if (column.HeaderTemplate is not null)
+                    {
+                        @column.HeaderTemplate
+                    }
+                    else
+                    {
+                        @column.Header
+                    }
+                </th>
+            }
+        </tr>
+    </thead>
+    <tbody class="@BodyClass" style="@BodyStyle">
+        @foreach (var (item, index) in EnumerateItems())
+        {
+            <tr class="@GetRowClass(item, index)" style="@GetRowStyle(item, index)">
+                @foreach (var column in _columns)
+                {
+                    <td class="@GetCellClass(column, item, index)" style="@GetCellStyle(column, item, index)">
+                        @if (column.CellTemplate is not null)
+                        {
+                            @column.CellTemplate(item)
+                        }
+                        else
+                        {
+                            @column.GetValue(item)
+                        }
+                    </td>
+                }
+            </tr>
+        }
+    </tbody>
+</table>
+
+@code {
+    private readonly List<TanStackColumn<TItem>> _columns = [];
+
+    [Parameter, EditorRequired]
+    public IEnumerable<TItem> Items { get; set; } = [];
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? HeaderClass { get; set; }
+
+    [Parameter]
+    public string? HeaderStyle { get; set; }
+
+    [Parameter]
+    public string? HeaderRowClass { get; set; }
+
+    [Parameter]
+    public string? HeaderRowStyle { get; set; }
+
+    [Parameter]
+    public string? BodyClass { get; set; }
+
+    [Parameter]
+    public string? BodyStyle { get; set; }
+
+    [Parameter]
+    public string? RowClass { get; set; }
+
+    [Parameter]
+    public string? RowStyle { get; set; }
+
+    [Parameter]
+    public Func<TItem, int, string?>? RowClassSelector { get; set; }
+
+    [Parameter]
+    public Func<TItem, int, string?>? RowStyleSelector { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    internal void RegisterColumn(TanStackColumn<TItem> column)
+    {
+        if (_columns.Any(existingColumn => existingColumn.Id == column.Id))
+        {
+            throw new InvalidOperationException($"A column with the id '{column.Id}' has already been registered.");
+        }
+
+        _columns.Add(column);
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    internal void UnregisterColumn(TanStackColumn<TItem> column)
+    {
+        if (_columns.Remove(column))
+        {
+            _ = InvokeAsync(StateHasChanged);
+        }
+    }
+
+    private IEnumerable<(TItem Item, int Index)> EnumerateItems()
+    {
+        var index = 0;
+
+        foreach (var item in Items)
+        {
+            yield return (item, index);
+            index++;
+        }
+    }
+
+    private string? GetRowClass(TItem item, int index)
+    {
+        var selectedClass = RowClassSelector?.Invoke(item, index);
+
+        return Combine(RowClass, selectedClass);
+    }
+
+    private string? GetRowStyle(TItem item, int index)
+    {
+        var selectedStyle = RowStyleSelector?.Invoke(item, index);
+
+        return Combine(RowStyle, selectedStyle);
+    }
+
+    private static string? GetCellClass(TanStackColumn<TItem> column, TItem item, int index)
+    {
+        var selectedClass = column.CellClassSelector?.Invoke(item, index);
+
+        return Combine(column.Class, column.CellClass, selectedClass);
+    }
+
+    private static string? GetCellStyle(TanStackColumn<TItem> column, TItem item, int index)
+    {
+        var selectedStyle = column.CellStyleSelector?.Invoke(item, index);
+
+        return Combine(column.Style, column.CellStyle, selectedStyle);
+    }
+
+    private static string? Combine(params string?[] values)
+    {
+        var combined = string.Join(" ", values.Where(value => !string.IsNullOrWhiteSpace(value)));
+
+        return string.IsNullOrWhiteSpace(combined) ? null : combined;
+    }
+}
