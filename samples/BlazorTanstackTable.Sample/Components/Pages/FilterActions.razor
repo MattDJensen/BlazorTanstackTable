@@ -1,0 +1,131 @@
+@page "/filter-actions"
+@rendermode InteractiveServer
+
+<PageTitle>Filter Actions</PageTitle>
+
+<h1>Filter Actions</h1>
+
+<p class="intro">
+    Blazor can drive TanStack column filters from ordinary buttons through a table reference.
+</p>
+
+<div class="sample-action-bar">
+    <button class="sample-action-button" type="button" @onclick="ShowErrors">Errors</button>
+    <button class="sample-action-button" type="button" @onclick="ShowWarnings">Warnings</button>
+    <button class="sample-action-button" type="button" @onclick="ShowProduction">Production</button>
+    <button class="sample-action-button" type="button" @onclick="ShowProductionErrors">Production errors</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ClearFilters">Clear</button>
+</div>
+
+<TanStackTable @ref="_table"
+               TItem="Incident"
+               Items="@Incidents"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    <TanStackColumn TItem="Incident"
+                    Id="service"
+                    Header="Service"
+                    Value="@(incident => incident.Service)"
+                    Filterable="false"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="Incident"
+                    Id="environment"
+                    Header="Environment"
+                    Value="@(incident => incident.Environment)"
+                    FilterMode="TanStackFilterMode.Equals"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="Incident"
+                    Id="status"
+                    Header="Status"
+                    Value="@(incident => incident.Status)"
+                    FilterMode="TanStackFilterMode.Equals"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="incident">
+            <span class="status-pill @incident.StatusClass">@incident.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+
+    <TanStackColumn TItem="Incident"
+                    Id="owner"
+                    Header="Owner"
+                    Value="@(incident => incident.Owner)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+</TanStackTable>
+
+@code {
+    private TanStackTable<Incident>? _table;
+
+    private static readonly Incident[] Incidents =
+    [
+        new("Orders API", "Production", "Healthy", "status-pill--healthy", "Nadia"),
+        new("Billing Worker", "Production", "Warning", "status-pill--warning", "Owen"),
+        new("Identity Gateway", "Staging", "Error", "status-pill--error", "Sam"),
+        new("Catalog Sync", "Production", "Healthy", "status-pill--healthy", "Mae"),
+        new("Audit Export", "Development", "Paused", "status-pill--paused", "Priya"),
+        new("Orders Queue", "Production", "Error", "status-pill--error", "Nadia")
+    ];
+
+    private async Task ShowErrors()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearFiltersAsync();
+            await _table.SetFilterAsync("status", "Error");
+        }
+    }
+
+    private async Task ShowWarnings()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearFiltersAsync();
+            await _table.SetFilterAsync("status", "Warning");
+        }
+    }
+
+    private async Task ShowProduction()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearFiltersAsync();
+            await _table.SetFilterAsync("environment", "Production");
+        }
+    }
+
+    private async Task ShowProductionErrors()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearFiltersAsync();
+            await _table.SetFilterAsync("environment", "Production");
+            await _table.SetFilterAsync("status", "Error");
+        }
+    }
+
+    private async Task ClearFilters()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearFiltersAsync();
+        }
+    }
+
+    private static string GetRowClass(Incident incident, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Incident(
+        string Service,
+        string Environment,
+        string Status,
+        string StatusClass,
+        string Owner);
+}

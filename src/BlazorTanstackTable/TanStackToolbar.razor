@@ -1,0 +1,30 @@
+@implements IDisposable
+
+@code {
+    [CascadingParameter]
+    public ITanStackTableContext? Table { get; set; }
+
+    [Parameter]
+    public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    protected override void OnParametersSet()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackToolbar)} must be declared inside a TanStackTable.");
+        }
+
+        Table.RegisterToolbar(this, ChildContent, Class, Style);
+    }
+
+    public void Dispose()
+    {
+        Table?.UnregisterToolbar(this);
+    }
+}

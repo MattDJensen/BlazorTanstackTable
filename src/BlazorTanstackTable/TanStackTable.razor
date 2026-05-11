@@ -1,57 +1,285 @@
 @typeparam TItem
+@implements IAsyncDisposable
+@implements ITanStackTableContext
+@inject IJSRuntime JS
 
-<CascadingValue Value="this" IsFixed="true">
-    @ChildContent
-</CascadingValue>
+<CascadingValue Value="TableContext" IsFixed="true">
+    <CascadingValue Value="this" IsFixed="true">
+        @ChildContent
 
-<table class="@Class" style="@Style" @attributes="AdditionalAttributes">
-    <thead class="@HeaderClass" style="@HeaderStyle">
-        <tr class="@HeaderRowClass" style="@HeaderRowStyle">
-            @foreach (var column in _columns)
-            {
-                <th class="@column.HeaderClass" style="@column.HeaderStyle" scope="col">
-                    @if (column.HeaderTemplate is not null)
-                    {
-                        @column.HeaderTemplate
-                    }
-                    else
-                    {
-                        @column.Header
-                    }
-                </th>
-            }
-        </tr>
-    </thead>
-    <tbody class="@BodyClass" style="@BodyStyle">
-        @foreach (var (item, index) in EnumerateItems())
+        @if (ShowSearch)
         {
-            <tr class="@GetRowClass(item, index)" style="@GetRowStyle(item, index)">
-                @foreach (var column in _columns)
-                {
-                    <td class="@GetCellClass(column, item, index)" style="@GetCellStyle(column, item, index)">
-                        @if (column.CellTemplate is not null)
-                        {
-                            @column.CellTemplate(item)
-                        }
-                        else
-                        {
-                            @column.GetValue(item)
-                        }
-                    </td>
-                }
-            </tr>
+            <TanStackSearch />
         }
-    </tbody>
-</table>
+
+        <table class="@Class" style="@Style" @attributes="AdditionalAttributes">
+            <thead class="@HeaderClass" style="@HeaderStyle">
+                @if (_toolbarContent is not null)
+                {
+                    <tr>
+                        <th class="@_toolbarClass" style="@_toolbarStyle" colspan="@ColumnSpan">
+                            @_toolbarContent
+                        </th>
+                    </tr>
+                }
+
+                <tr class="@HeaderRowClass" style="@HeaderRowStyle">
+                    @foreach (var column in VisibleColumns)
+                    {
+                        <th class="@column.HeaderClass" style="@column.HeaderStyle" scope="col">
+                            <div class="btt-header">
+                                <div class="btt-header__label">
+                                    @if (IsColumnSortable(column))
+                                    {
+                                        <button class="btt-sort-button"
+                                                type="button"
+                                                aria-sort="@GetSortAriaValue(column)"
+                                                @onclick="args => ToggleSortAsync(column, args)">
+                                            <span>
+                                                @if (column.HeaderTemplate is not null)
+                                                {
+                                                    @column.HeaderTemplate
+                                                }
+                                                else
+                                                {
+                                                    @column.Header
+                                                }
+                                            </span>
+                                            <span class="btt-sort-indicator" aria-hidden="true">@GetSortIndicator(column)</span>
+                                        </button>
+                                    }
+                                    else
+                                    {
+                                        @if (column.HeaderTemplate is not null)
+                                        {
+                                            @column.HeaderTemplate
+                                        }
+                                        else
+                                        {
+                                            @column.Header
+                                        }
+                                    }
+                                </div>
+
+                                @if (column.FilterTemplate is not null)
+                                {
+                                    <div class="btt-header__filter">
+                                        @column.FilterTemplate
+                                    </div>
+                                }
+                            </div>
+                        </th>
+                    }
+                </tr>
+            </thead>
+            <tbody class="@BodyClass" style="@BodyStyle">
+                @foreach (var (item, index) in EnumerateTanStackRows())
+                {
+                    <tr class="@GetRowClass(item, index)" style="@GetRowStyle(item, index)">
+                        @foreach (var column in VisibleColumns)
+                        {
+                            <td class="@GetCellClass(column, item, index)" style="@GetCellStyle(column, item, index)">
+                                @if (column.CellTemplate is not null)
+                                {
+                                    @column.CellTemplate(item)
+                                }
+                                else
+                                {
+                                    @column.GetValue(item)
+                                }
+                            </td>
+                        }
+                    </tr>
+                }
+            </tbody>
+        </table>
+
+        @if (ShowPager)
+        {
+            <div class="@PagerClass" style="@PagerStyle">
+                <button class="@PagerButtonClass"
+                        type="button"
+                        disabled="@(!CanPreviousPage)"
+                        @onclick="FirstPageAsync">
+                    First
+                </button>
+                <button class="@PagerButtonClass"
+                        type="button"
+                        disabled="@(!CanPreviousPage)"
+                        @onclick="PreviousPageAsync">
+                    Previous
+                </button>
+                <span>
+                    Page @CurrentPageNumber of @PageCount
+                </span>
+                <button class="@PagerButtonClass"
+                        type="button"
+                        disabled="@(!CanNextPage)"
+                        @onclick="NextPageAsync">
+                    Next
+                </button>
+                <button class="@PagerButtonClass"
+                        type="button"
+                        disabled="@(!CanNextPage)"
+                        @onclick="LastPageAsync">
+                    Last
+                </button>
+                <label>
+                    <span>@RowsPerPageText</span>
+                    <select class="@PagerSelectClass"
+                            value="@PageSize"
+                            @onchange="OnPageSizeChanged">
+                        @foreach (var option in PageSizeChoices)
+                        {
+                            <option value="@option">@option</option>
+                        }
+                    </select>
+                </label>
+                <span>@TotalRowCount rows</span>
+            </div>
+        }
+    </CascadingValue>
+</CascadingValue>
 
 @code {
     private readonly List<TanStackColumn<TItem>> _columns = [];
+    private readonly Dictionary<string, string> _columnFilters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, bool> _columnVisibility = new(StringComparer.Ordinal);
+    private readonly List<TanStackSort> _sorts = [];
+    private ITanStackTableContext TableContext => this;
+    private IJSObjectReference? _module;
+    private TanStackToolbar? _toolbar;
+    private RenderFragment? _toolbarContent;
+    private string? _toolbarClass;
+    private string? _toolbarStyle;
+    private string? _tableInstanceId;
+    private int[]? _rowIndexes;
+    private int[]? _filteredRowIndexes;
+    private string[]? _visibleColumnIds;
+    private int _pageCount;
+    private int _totalRowCount;
+    private bool _syncQueued = true;
+
+    private IReadOnlyList<TanStackColumn<TItem>> VisibleColumns =>
+        _visibleColumnIds is null
+            ? _columns.Where(column => IsColumnVisible(column.Id)).ToArray()
+            : _columns.Where(column => _visibleColumnIds.Contains(column.Id, StringComparer.Ordinal)).ToArray();
+
+    private int ColumnSpan => Math.Max(VisibleColumns.Count, 1);
+
+    private bool IsPaginationEnabled => Paginated || ShowPager;
+
+    private int CurrentPageNumber => PageCount == 0 ? 0 : PageIndex + 1;
+
+    private bool CanPreviousPage => IsPaginationEnabled && PageIndex > 0;
+
+    private bool CanNextPage => IsPaginationEnabled && PageIndex < PageCount - 1;
+
+    private IReadOnlyList<int> PageSizeChoices => PageSizeOptions
+        .Append(PageSize)
+        .Where(option => option > 0)
+        .Distinct()
+        .Order()
+        .ToArray();
 
     [Parameter, EditorRequired]
     public IEnumerable<TItem> Items { get; set; } = [];
 
     [Parameter]
     public RenderFragment? ChildContent { get; set; }
+
+    [Parameter]
+    public bool ShowSearch { get; set; }
+
+    [Parameter]
+    public string? SearchText { get; set; }
+
+    [Parameter]
+    public EventCallback<string?> SearchTextChanged { get; set; }
+
+    [Parameter]
+    public string SearchPlaceholder { get; set; } = "Search";
+
+    [Parameter]
+    public IEnumerable<string>? SearchableColumns { get; set; }
+
+    [Parameter]
+    public bool SearchCaseSensitive { get; set; }
+
+    [Parameter]
+    public string? SearchContainerClass { get; set; }
+
+    [Parameter]
+    public string? SearchContainerStyle { get; set; }
+
+    [Parameter]
+    public string? SearchInputClass { get; set; }
+
+    [Parameter]
+    public string? SearchInputStyle { get; set; }
+
+    [Parameter]
+    public bool Filterable { get; set; } = true;
+
+    [Parameter]
+    public bool Sortable { get; set; } = true;
+
+    [Parameter]
+    public bool Hideable { get; set; } = true;
+
+    [Parameter]
+    public EventCallback<IReadOnlyDictionary<string, bool>> ColumnVisibilityChanged { get; set; }
+
+    [Parameter]
+    public bool Paginated { get; set; }
+
+    [Parameter]
+    public bool ShowPager { get; set; }
+
+    [Parameter]
+    public int PageIndex { get; set; }
+
+    [Parameter]
+    public EventCallback<int> PageIndexChanged { get; set; }
+
+    [Parameter]
+    public int PageSize { get; set; } = 10;
+
+    [Parameter]
+    public EventCallback<int> PageSizeChanged { get; set; }
+
+    [Parameter]
+    public IEnumerable<int> PageSizeOptions { get; set; } = [10, 25, 50, 100];
+
+    [Parameter]
+    public string RowsPerPageText { get; set; } = "Rows per page";
+
+    [Parameter]
+    public string? PagerClass { get; set; }
+
+    [Parameter]
+    public string? PagerStyle { get; set; }
+
+    [Parameter]
+    public string? PagerButtonClass { get; set; }
+
+    [Parameter]
+    public string? PagerSelectClass { get; set; }
+
+    [Parameter]
+    public TanStackSortMode SortMode { get; set; } = TanStackSortMode.Single;
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<TanStackSort>> SortsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyDictionary<string, string>> FiltersChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<TItem>> FilteredItemsChanged { get; set; }
+
+    [Parameter]
+    public EventCallback<IReadOnlyList<TanStackTableRow<TItem>>> FilteredRowsChanged { get; set; }
 
     [Parameter]
     public string? Class { get; set; }
@@ -92,6 +320,26 @@
     [Parameter(CaptureUnmatchedValues = true)]
     public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
 
+    public IReadOnlyDictionary<string, string> Filters => _columnFilters.ToDictionary(
+        filter => filter.Key,
+        filter => filter.Value,
+        StringComparer.Ordinal);
+
+    public IReadOnlyList<TItem> FilteredItems => FilteredRows.Select(row => row.Item).ToArray();
+
+    public IReadOnlyList<TanStackTableRow<TItem>> FilteredRows => BuildFilteredRows();
+
+    public IReadOnlyList<TanStackSort> Sorts => _sorts.ToArray();
+
+    public int PageCount => IsPaginationEnabled ? _pageCount : 1;
+
+    public int TotalRowCount => IsPaginationEnabled ? _totalRowCount : FilteredRows.Count;
+
+    public IReadOnlyDictionary<string, bool> ColumnVisibility => _columns.ToDictionary(
+        column => column.Id,
+        column => IsColumnVisible(column.Id),
+        StringComparer.Ordinal);
+
     internal void RegisterColumn(TanStackColumn<TItem> column)
     {
         if (_columns.Any(existingColumn => existingColumn.Id == column.Id))
@@ -100,6 +348,13 @@
         }
 
         _columns.Add(column);
+
+        if (!_columnVisibility.ContainsKey(column.Id) && column.Hidden)
+        {
+            _columnVisibility[column.Id] = false;
+        }
+
+        _syncQueued = true;
         _ = InvokeAsync(StateHasChanged);
     }
 
@@ -107,19 +362,555 @@
     {
         if (_columns.Remove(column))
         {
+            _syncQueued = true;
             _ = InvokeAsync(StateHasChanged);
         }
     }
 
-    private IEnumerable<(TItem Item, int Index)> EnumerateItems()
+    public void RegisterToolbar(TanStackToolbar toolbar, RenderFragment? content, string? className, string? style)
     {
-        var index = 0;
-
-        foreach (var item in Items)
+        if (ReferenceEquals(_toolbar, toolbar) &&
+            ReferenceEquals(_toolbarContent, content) &&
+            _toolbarClass == className &&
+            _toolbarStyle == style)
         {
-            yield return (item, index);
-            index++;
+            return;
         }
+
+        _toolbar = toolbar;
+        _toolbarContent = content;
+        _toolbarClass = className;
+        _toolbarStyle = style;
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    public void UnregisterToolbar(TanStackToolbar toolbar)
+    {
+        if (!ReferenceEquals(_toolbar, toolbar))
+        {
+            return;
+        }
+
+        _toolbar = null;
+        _toolbarContent = null;
+        _toolbarClass = null;
+        _toolbarStyle = null;
+
+        _ = InvokeAsync(StateHasChanged);
+    }
+
+    protected override void OnParametersSet()
+    {
+        _syncQueued = true;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (_syncQueued)
+        {
+            var rowModelChanged = await SyncTanStackTableAsync();
+
+            if (rowModelChanged)
+            {
+                await NotifyFilteredStateChangedAsync();
+                StateHasChanged();
+            }
+        }
+    }
+
+    public async Task SetSearchTextAsync(string? searchText)
+    {
+        SearchText = searchText;
+
+        await SearchTextChanged.InvokeAsync(SearchText);
+        await ResetPageIndexAsync();
+        var rowModelChanged = await SyncTanStackTableAsync();
+
+        if (rowModelChanged)
+        {
+            await NotifyFilteredStateChangedAsync();
+            StateHasChanged();
+        }
+    }
+
+    public async Task SetSortAsync(string columnId, bool desc = false, bool append = false)
+    {
+        if (!IsColumnSortable(columnId))
+        {
+            return;
+        }
+
+        if (!append || SortMode == TanStackSortMode.Single)
+        {
+            _sorts.Clear();
+        }
+        else
+        {
+            _sorts.RemoveAll(sort => sort.Id == columnId);
+        }
+
+        _sorts.Add(new TanStackSort(columnId, desc));
+
+        await SortsChanged.InvokeAsync(Sorts);
+        await RefreshRowModelAsync();
+    }
+
+    public async Task ClearSortAsync(string columnId)
+    {
+        if (_sorts.RemoveAll(sort => sort.Id == columnId) > 0)
+        {
+            await SortsChanged.InvokeAsync(Sorts);
+            await RefreshRowModelAsync();
+        }
+    }
+
+    public async Task ClearSortsAsync()
+    {
+        if (_sorts.Count > 0)
+        {
+            _sorts.Clear();
+            await SortsChanged.InvokeAsync(Sorts);
+            await RefreshRowModelAsync();
+        }
+    }
+
+    public async Task SetPageIndexAsync(int pageIndex)
+    {
+        if (!IsPaginationEnabled)
+        {
+            return;
+        }
+
+        var nextPageIndex = Math.Clamp(pageIndex, 0, Math.Max(PageCount - 1, 0));
+
+        if (PageIndex == nextPageIndex)
+        {
+            return;
+        }
+
+        PageIndex = nextPageIndex;
+
+        await PageIndexChanged.InvokeAsync(PageIndex);
+        await RefreshRowModelAsync();
+    }
+
+    public async Task SetPageSizeAsync(int pageSize)
+    {
+        if (!IsPaginationEnabled || pageSize <= 0)
+        {
+            return;
+        }
+
+        var pageSizeChanged = PageSize != pageSize;
+        var pageIndexChanged = PageIndex != 0;
+
+        if (!pageSizeChanged && !pageIndexChanged)
+        {
+            return;
+        }
+
+        PageSize = pageSize;
+        PageIndex = 0;
+
+        if (pageSizeChanged)
+        {
+            await PageSizeChanged.InvokeAsync(PageSize);
+        }
+
+        if (pageIndexChanged)
+        {
+            await PageIndexChanged.InvokeAsync(PageIndex);
+        }
+
+        await RefreshRowModelAsync();
+    }
+
+    public Task FirstPageAsync()
+    {
+        return SetPageIndexAsync(0);
+    }
+
+    public Task PreviousPageAsync()
+    {
+        return SetPageIndexAsync(PageIndex - 1);
+    }
+
+    public Task NextPageAsync()
+    {
+        return SetPageIndexAsync(PageIndex + 1);
+    }
+
+    public Task LastPageAsync()
+    {
+        return SetPageIndexAsync(Math.Max(PageCount - 1, 0));
+    }
+
+    public string? GetColumnFilterValue(string columnId)
+    {
+        return _columnFilters.GetValueOrDefault(columnId);
+    }
+
+    public bool IsColumnFilterable(string columnId)
+    {
+        return Filterable && _columns.Any(column => column.Id == columnId && column.Filterable);
+    }
+
+    public bool IsColumnSortable(string columnId)
+    {
+        return Sortable && _columns.Any(column => column.Id == columnId && column.Sortable);
+    }
+
+    public bool IsColumnVisible(string columnId)
+    {
+        return !_columnVisibility.TryGetValue(columnId, out var visible) || visible;
+    }
+
+    public IReadOnlyList<TanStackColumnVisibilityOption> GetColumnVisibilityOptions()
+    {
+        return _columns
+            .Select(column => new TanStackColumnVisibilityOption(
+                column.Id,
+                column.Header ?? column.Id,
+                IsColumnVisible(column.Id),
+                Hideable && column.Hideable))
+            .ToArray();
+    }
+
+    public async Task SetColumnVisibleAsync(string columnId, bool visible)
+    {
+        var column = _columns.FirstOrDefault(column => column.Id == columnId);
+
+        if (column is null || !Hideable || !column.Hideable)
+        {
+            return;
+        }
+
+        if (visible)
+        {
+            _columnVisibility.Remove(columnId);
+        }
+        else
+        {
+            _columnVisibility[columnId] = false;
+        }
+
+        await ColumnVisibilityChanged.InvokeAsync(ColumnVisibility);
+        await RefreshRowModelAsync();
+    }
+
+    public IReadOnlyList<string> GetColumnFilterOptions(string columnId)
+    {
+        var column = _columns.FirstOrDefault(column => column.Id == columnId);
+
+        if (column is null)
+        {
+            return [];
+        }
+
+        return Items
+            .Select(item => column.GetSearchValue(item)?.ToString())
+            .Where(value => !string.IsNullOrWhiteSpace(value))
+            .Select(value => value!)
+            .Distinct(StringComparer.OrdinalIgnoreCase)
+            .Order(StringComparer.OrdinalIgnoreCase)
+            .ToArray();
+    }
+
+    public async Task SetColumnFilterValueAsync(string columnId, string? filterValue)
+    {
+        await SetFilterAsync(columnId, filterValue);
+    }
+
+    public async Task SetFilterAsync(string columnId, string? filterValue)
+    {
+        var filtersChanged = false;
+
+        if (!IsColumnFilterable(columnId))
+        {
+            filtersChanged = _columnFilters.Remove(columnId);
+        }
+        else if (string.IsNullOrWhiteSpace(filterValue))
+        {
+            filtersChanged = _columnFilters.Remove(columnId);
+        }
+        else
+        {
+            filtersChanged = !_columnFilters.TryGetValue(columnId, out var currentValue) ||
+                !string.Equals(currentValue, filterValue, StringComparison.Ordinal);
+            _columnFilters[columnId] = filterValue;
+        }
+
+        if (filtersChanged)
+        {
+            await ResetPageIndexAsync();
+            await FiltersChanged.InvokeAsync(Filters);
+        }
+
+        await RefreshRowModelAsync();
+    }
+
+    public async Task ClearFilterAsync(string columnId)
+    {
+        if (_columnFilters.Remove(columnId))
+        {
+            await ResetPageIndexAsync();
+            await FiltersChanged.InvokeAsync(Filters);
+        }
+
+        await RefreshRowModelAsync();
+    }
+
+    public async Task ClearFiltersAsync()
+    {
+        if (_columnFilters.Count > 0)
+        {
+            _columnFilters.Clear();
+            await ResetPageIndexAsync();
+            await FiltersChanged.InvokeAsync(Filters);
+        }
+
+        await RefreshRowModelAsync();
+    }
+
+    private async Task RefreshRowModelAsync()
+    {
+        var rowModelChanged = await SyncTanStackTableAsync();
+
+        if (rowModelChanged)
+        {
+            await NotifyFilteredStateChangedAsync();
+            StateHasChanged();
+        }
+    }
+
+    private async Task ResetPageIndexAsync()
+    {
+        if (IsPaginationEnabled && PageIndex != 0)
+        {
+            PageIndex = 0;
+            await PageIndexChanged.InvokeAsync(PageIndex);
+        }
+    }
+
+    private async Task ToggleSortAsync(TanStackColumn<TItem> column, MouseEventArgs args)
+    {
+        var existingSort = _sorts.FirstOrDefault(sort => sort.Id == column.Id);
+        var append = SortMode == TanStackSortMode.Multiple && args.ShiftKey;
+
+        if (existingSort is null)
+        {
+            await SetSortAsync(column.Id, desc: false, append);
+            return;
+        }
+
+        if (!existingSort.Desc)
+        {
+            await SetSortAsync(column.Id, desc: true, append);
+            return;
+        }
+
+        await ClearSortAsync(column.Id);
+    }
+
+    private async Task OnPageSizeChanged(ChangeEventArgs args)
+    {
+        if (int.TryParse(args.Value?.ToString(), out var pageSize))
+        {
+            await SetPageSizeAsync(pageSize);
+        }
+    }
+
+    private bool IsColumnSortable(TanStackColumn<TItem> column)
+    {
+        return Sortable && column.Sortable;
+    }
+
+    private string GetSortIndicator(TanStackColumn<TItem> column)
+    {
+        var sort = _sorts.FirstOrDefault(sort => sort.Id == column.Id);
+
+        if (sort is null)
+        {
+            return string.Empty;
+        }
+
+        return sort.Desc ? "Desc" : "Asc";
+    }
+
+    private string GetSortAriaValue(TanStackColumn<TItem> column)
+    {
+        var sort = _sorts.FirstOrDefault(sort => sort.Id == column.Id);
+
+        if (sort is null)
+        {
+            return "none";
+        }
+
+        return sort.Desc ? "descending" : "ascending";
+    }
+
+    private IEnumerable<(TItem Item, int Index)> EnumerateTanStackRows()
+    {
+        return BuildRows(_rowIndexes).Select(row => (row.Item, row.Index));
+    }
+
+    private IReadOnlyList<TanStackTableRow<TItem>> BuildFilteredRows()
+    {
+        return BuildRows(_filteredRowIndexes ?? _rowIndexes);
+    }
+
+    private IReadOnlyList<TanStackTableRow<TItem>> BuildRows(int[]? rowIndexes)
+    {
+        var items = Items.ToArray();
+        var indexes = rowIndexes ?? Enumerable.Range(0, items.Length).ToArray();
+        var rows = new List<TanStackTableRow<TItem>>(indexes.Length);
+
+        for (var visibleIndex = 0; visibleIndex < indexes.Length; visibleIndex++)
+        {
+            var itemIndex = indexes[visibleIndex];
+
+            if (itemIndex >= 0 && itemIndex < items.Length)
+            {
+                rows.Add(new TanStackTableRow<TItem>(items[itemIndex], visibleIndex, itemIndex));
+            }
+        }
+
+        return rows;
+    }
+
+    private async Task NotifyFilteredStateChangedAsync()
+    {
+        var filteredRows = FilteredRows;
+
+        await FilteredRowsChanged.InvokeAsync(filteredRows);
+        await FilteredItemsChanged.InvokeAsync(filteredRows.Select(row => row.Item).ToArray());
+    }
+
+    private async Task<bool> SyncTanStackTableAsync()
+    {
+        if (_columns.Count == 0)
+        {
+            return false;
+        }
+
+        try
+        {
+            _module ??= await JS.InvokeAsync<IJSObjectReference>(
+                "import",
+                "./_content/BlazorTanstackTable/blazorTanstackTable.js");
+
+            var options = BuildTanStackOptions();
+
+            if (_tableInstanceId is null)
+            {
+                var result = await _module.InvokeAsync<TanStackCreateResult>("createTableInstance", options);
+                _tableInstanceId = result.Id;
+                return SetTableResult(result);
+            }
+
+            var updatedResult = await _module.InvokeAsync<TanStackCreateResult>("updateTableInstance", _tableInstanceId, options);
+
+            return SetTableResult(updatedResult);
+        }
+        catch (InvalidOperationException)
+        {
+            // JS interop is unavailable during static prerendering. The hydrated
+            // interactive render will rebuild the row model through TanStack.
+            return false;
+        }
+    }
+
+    private HashSet<string>? GetSearchableColumnIds()
+    {
+        if (SearchableColumns is null)
+        {
+            return null;
+        }
+
+        var comparer = SearchCaseSensitive ? StringComparer.Ordinal : StringComparer.OrdinalIgnoreCase;
+        var columnIds = SearchableColumns
+            .Where(columnId => !string.IsNullOrWhiteSpace(columnId))
+            .ToHashSet(comparer);
+
+        return columnIds.Count == 0 ? null : columnIds;
+    }
+
+    private static bool IsColumnSearchable(TanStackColumn<TItem> column, HashSet<string>? searchableColumnIds)
+    {
+        if (!column.Searchable)
+        {
+            return false;
+        }
+
+        return searchableColumnIds is null || searchableColumnIds.Contains(column.Id);
+    }
+
+    private TanStackOptions BuildTanStackOptions()
+    {
+        var items = Items.ToArray();
+        var searchableColumnIds = GetSearchableColumnIds();
+        var columns = _columns
+            .Select(column => new TanStackColumnOptions(
+                column.Id,
+                IsColumnSearchable(column, searchableColumnIds),
+                Filterable && column.Filterable,
+                Sortable && column.Sortable,
+                Hideable && column.Hideable,
+                column.FilterMode.ToString()))
+            .ToArray();
+        var rows = items
+            .Select((item, index) => new TanStackRow(index, BuildRowValues(item), BuildSortValues(item)))
+            .ToArray();
+        var columnFilters = _columnFilters
+            .Where(filter => IsColumnFilterable(filter.Key))
+            .Select(filter => new TanStackColumnFilterState(filter.Key, filter.Value))
+            .ToArray();
+
+        var columnVisibility = _columns.ToDictionary(
+            column => column.Id,
+            column => IsColumnVisible(column.Id),
+            StringComparer.Ordinal);
+
+        return new TanStackOptions(
+            rows,
+            columns,
+            columnFilters,
+            columnVisibility,
+            _sorts.ToArray(),
+            IsPaginationEnabled,
+            PageIndex,
+            PageSize,
+            SearchText,
+            SearchCaseSensitive);
+    }
+
+    private bool SetTableResult(TanStackCreateResult result)
+    {
+        var rowIndexesChanged = _rowIndexes is null || !_rowIndexes.SequenceEqual(result.RowIndexes);
+        var filteredRowIndexesChanged = _filteredRowIndexes is null || !_filteredRowIndexes.SequenceEqual(result.FilteredRowIndexes);
+        var visibleColumnsChanged = _visibleColumnIds is null || !_visibleColumnIds.SequenceEqual(result.VisibleColumnIds);
+
+        _rowIndexes = result.RowIndexes;
+        _filteredRowIndexes = result.FilteredRowIndexes;
+        _visibleColumnIds = result.VisibleColumnIds;
+        PageIndex = result.PageIndex;
+        PageSize = result.PageSize;
+        _pageCount = result.PageCount;
+        _totalRowCount = result.RowCount;
+        _syncQueued = false;
+
+        return rowIndexesChanged || filteredRowIndexesChanged || visibleColumnsChanged;
+    }
+
+    private Dictionary<string, object?> BuildRowValues(TItem item)
+    {
+        return _columns.ToDictionary(column => column.Id, column => column.GetSearchValue(item));
+    }
+
+    private Dictionary<string, object?> BuildSortValues(TItem item)
+    {
+        return _columns.ToDictionary(column => column.Id, column => column.GetSortValue(item));
     }
 
     private string? GetRowClass(TItem item, int index)
@@ -156,4 +947,54 @@
 
         return string.IsNullOrWhiteSpace(combined) ? null : combined;
     }
+
+    public async ValueTask DisposeAsync()
+    {
+        if (_module is not null)
+        {
+            if (_tableInstanceId is not null)
+            {
+                await _module.InvokeVoidAsync("disposeTableInstance", _tableInstanceId);
+            }
+
+            await _module.DisposeAsync();
+        }
+    }
+
+    private sealed record TanStackOptions(
+        TanStackRow[] Rows,
+        TanStackColumnOptions[] Columns,
+        TanStackColumnFilterState[] ColumnFilters,
+        Dictionary<string, bool> ColumnVisibility,
+        TanStackSort[] Sorting,
+        bool EnablePagination,
+        int PageIndex,
+        int PageSize,
+        string? GlobalFilter,
+        bool SearchCaseSensitive);
+
+    private sealed record TanStackRow(
+        int Index,
+        Dictionary<string, object?> Values,
+        Dictionary<string, object?> SortValues);
+
+    private sealed record TanStackColumnOptions(
+        string Id,
+        bool EnableGlobalFilter,
+        bool EnableColumnFilter,
+        bool EnableSorting,
+        bool EnableHiding,
+        string FilterMode);
+
+    private sealed record TanStackColumnFilterState(string Id, string Value);
+
+    private sealed record TanStackCreateResult(
+        string Id,
+        int[] RowIndexes,
+        int[] FilteredRowIndexes,
+        string[] VisibleColumnIds,
+        int PageIndex,
+        int PageSize,
+        int PageCount,
+        int RowCount);
 }

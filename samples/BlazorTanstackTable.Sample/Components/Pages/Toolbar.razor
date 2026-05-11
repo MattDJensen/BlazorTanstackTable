@@ -1,0 +1,93 @@
+@page "/toolbar"
+@rendermode InteractiveServer
+<PageTitle>Toolbar</PageTitle>
+
+<h1>Toolbar</h1>
+
+<p class="intro">
+    The toolbar is rendered as part of the table header. Search can be placed inside it with a Razor component.
+</p>
+<label>
+    <input type="checkbox" name="show-toolbar" @bind="ShowToolbar" />
+    Show Toolbar
+</label>
+<TanStackTable TItem="Deployment"
+               Items="@Deployments"
+               @bind-SearchText="@SearchText"
+               SearchPlaceholder="Search service or owner"
+               SearchableColumns="@SearchableFields"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    @if (ShowToolbar)
+    {
+        <TanStackToolbar Class="sample-table-toolbar">
+            <div class="sample-table-toolbar__content">
+                <strong>Deployments</strong>
+                <TanStackSearch Class="sample-table-toolbar__search"
+                                InputClass="sample-search-input sample-search-input--compact"/>
+            </div>
+        </TanStackToolbar>    
+    }
+    
+
+    <TanStackColumn TItem="Deployment"
+                    Id="service"
+                    Header="Service"
+                    Value="@(deployment => deployment.Service)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong"/>
+
+    <TanStackColumn TItem="Deployment"
+                    Id="owner"
+                    Header="Owner"
+                    Value="@(deployment => deployment.Owner)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell"/>
+
+    <TanStackColumn TItem="Deployment"
+                    Id="environment"
+                    Header="Environment"
+                    Value="@(deployment => deployment.Environment)"
+                    Searchable="false"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell"/>
+
+    <TanStackColumn TItem="Deployment"
+                    Id="state"
+                    Header="State"
+                    Value="@(deployment => deployment.State)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="deployment">
+            <span class="status-pill @deployment.StateClass">@deployment.State</span>
+        </CellTemplate>
+    </TanStackColumn>
+</TanStackTable>
+
+<p class="sample-note">
+    The environment column is visible but not searchable. The search component owns placement, while TanStack Table owns the row model.
+</p>
+
+@code {
+    private static readonly string[] SearchableFields = ["service", "owner", "state"];
+    private bool ShowToolbar { get; set; } = true;
+
+    private static readonly Deployment[] Deployments =
+    [
+        new("Orders API", "Nadia", "Production", "Healthy", "status-pill--healthy"),
+        new("Billing Worker", "Owen", "Production", "Warning", "status-pill--warning"),
+        new("Identity Gateway", "Sam", "Staging", "Error", "status-pill--error"),
+        new("Catalog Sync", "Mae", "Production", "Healthy", "status-pill--healthy"),
+        new("Audit Export", "Priya", "Development", "Paused", "status-pill--paused")
+    ];
+
+    private string? SearchText { get; set; }
+
+    private static string GetRowClass(Deployment deployment, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Deployment(string Service, string Owner, string Environment, string State, string StateClass);
+}

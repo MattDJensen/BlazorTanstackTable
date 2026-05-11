@@ -1,0 +1,138 @@
+@page "/filter-state"
+@rendermode InteractiveServer
+
+<PageTitle>Filter State</PageTitle>
+
+<h1>Filter State</h1>
+
+<p class="intro">
+    The table exposes active filters and filtered rows so parent components can show counts, summaries, or side panels.
+</p>
+
+<section class="sample-state-grid">
+    <div class="sample-state-panel">
+        <h2>Current State</h2>
+
+        <dl>
+            <dt>Active filters</dt>
+            <dd>@_filters.Count</dd>
+
+            <dt>Filtered rows</dt>
+            <dd>@_filteredRows.Count</dd>
+        </dl>
+
+        @if (_filters.Count == 0)
+        {
+            <p class="sample-note">No active filters.</p>
+        }
+        else
+        {
+            <ul class="sample-state-list">
+                @foreach (var filter in _filters)
+                {
+                    <li><code>@filter.Key</code>: @filter.Value</li>
+                }
+            </ul>
+        }
+
+        <h3>First visible rows</h3>
+        <ul class="sample-state-list">
+            @foreach (var row in _filteredRows.Take(3))
+            {
+                <li>@row.Index: @row.Item.Service (@row.Item.Status)</li>
+            }
+        </ul>
+    </div>
+
+    <div>
+        <TanStackTable TItem="Incident"
+                       Items="@Incidents"
+                       FiltersChanged="OnFiltersChanged"
+                       FilteredRowsChanged="OnFilteredRowsChanged"
+                       Class="sample-table sample-table--flush"
+                       HeaderClass="sample-table__head"
+                       RowClassSelector="GetRowClass">
+            <TanStackColumn TItem="Incident"
+                            Id="service"
+                            Header="Service"
+                            Value="@(incident => incident.Service)"
+                            HeaderClass="sample-table__header"
+                            CellClass="sample-table__cell sample-table__cell--strong">
+                <FilterTemplate>
+                    <TanStackColumnFilter ColumnId="service"
+                                          Placeholder="Filter service"
+                                          Class="sample-header-filter"
+                                          InputClass="sample-header-input" />
+                </FilterTemplate>
+            </TanStackColumn>
+
+            <TanStackColumn TItem="Incident"
+                            Id="status"
+                            Header="Status"
+                            Value="@(incident => incident.Status)"
+                            FilterMode="TanStackFilterMode.Equals"
+                            HeaderClass="sample-table__header"
+                            CellClass="sample-table__cell">
+                <FilterTemplate>
+                    <TanStackColumnValueFilter ColumnId="status"
+                                               Class="sample-header-filter"
+                                               SelectClass="sample-header-select"
+                                               AllText="All statuses" />
+                </FilterTemplate>
+                <CellTemplate Context="incident">
+                    <span class="status-pill @incident.StatusClass">@incident.Status</span>
+                </CellTemplate>
+            </TanStackColumn>
+
+            <TanStackColumn TItem="Incident"
+                            Id="owner"
+                            Header="Owner"
+                            Value="@(incident => incident.Owner)"
+                            HeaderClass="sample-table__header"
+                            CellClass="sample-table__cell" />
+        </TanStackTable>
+    </div>
+</section>
+
+@code {
+    private IReadOnlyDictionary<string, string> _filters = new Dictionary<string, string>();
+    private IReadOnlyList<TanStackTableRow<Incident>> _filteredRows = [];
+
+    private static readonly Incident[] Incidents =
+    [
+        new("Orders API", "Healthy", "status-pill--healthy", "Nadia"),
+        new("Billing Worker", "Warning", "status-pill--warning", "Owen"),
+        new("Identity Gateway", "Error", "status-pill--error", "Sam"),
+        new("Catalog Sync", "Healthy", "status-pill--healthy", "Mae"),
+        new("Audit Export", "Paused", "status-pill--paused", "Priya"),
+        new("Orders Queue", "Error", "status-pill--error", "Nadia")
+    ];
+
+    protected override void OnInitialized()
+    {
+        _filteredRows = Incidents
+            .Select((incident, index) => new TanStackTableRow<Incident>(incident, index, index))
+            .ToArray();
+    }
+
+    private Task OnFiltersChanged(IReadOnlyDictionary<string, string> filters)
+    {
+        _filters = filters;
+
+        return Task.CompletedTask;
+    }
+
+    private Task OnFilteredRowsChanged(IReadOnlyList<TanStackTableRow<Incident>> rows)
+    {
+        _filteredRows = rows;
+
+        return Task.CompletedTask;
+    }
+
+    private static string GetRowClass(Incident incident, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Incident(string Service, string Status, string StatusClass, string Owner);
+}

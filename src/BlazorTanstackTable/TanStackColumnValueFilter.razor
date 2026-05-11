@@ -1,0 +1,78 @@
+<div class="@Class" style="@Style">
+    <select class="@SelectClass"
+            style="@SelectStyle"
+            value="@SelectedValue"
+            disabled="@IsDisabled"
+            @onchange="OnChange"
+            @attributes="AdditionalAttributes">
+    @if (ShowAllOption)
+    {
+        <option value="">
+            @AllText
+        </option>
+    }
+
+    @foreach (var option in Options)
+    {
+        <option value="@option">
+            @option
+        </option>
+    }
+    </select>
+</div>
+
+@code {
+    [CascadingParameter]
+    public ITanStackTableContext? Table { get; set; }
+
+    [Parameter, EditorRequired]
+    public string ColumnId { get; set; } = string.Empty;
+
+    [Parameter]
+    public bool ShowAllOption { get; set; } = true;
+
+    [Parameter]
+    public string AllText { get; set; } = "All";
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? SelectClass { get; set; }
+
+    [Parameter]
+    public string? SelectStyle { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyList<string> Options => Table?.GetColumnFilterOptions(ColumnId) ?? [];
+
+    private string? SelectedValue => Table?.GetColumnFilterValue(ColumnId);
+
+    private bool IsDisabled => Table is not null && !Table.IsColumnFilterable(ColumnId);
+
+    protected override void OnParametersSet()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumnValueFilter)} must be declared inside a TanStackTable.");
+        }
+
+        if (string.IsNullOrWhiteSpace(ColumnId))
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumnValueFilter)} requires a non-empty {nameof(ColumnId)}.");
+        }
+    }
+
+    private async Task OnChange(ChangeEventArgs args)
+    {
+        if (Table is not null)
+        {
+            await Table.SetColumnFilterValueAsync(ColumnId, args.Value?.ToString());
+        }
+    }
+}

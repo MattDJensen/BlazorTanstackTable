@@ -1,0 +1,102 @@
+@page "/column-visibility"
+@rendermode InteractiveServer
+
+<PageTitle>Column Visibility</PageTitle>
+
+<h1>Column Visibility</h1>
+
+<p class="intro">
+    Columns can start hidden, opt out of the helper panel, and be toggled through TanStack column visibility state.
+</p>
+
+<TanStackTable TItem="ServiceRow"
+               Items="@Rows"
+               ColumnVisibilityChanged="OnColumnVisibilityChanged"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    <TanStackToolbar Class="sample-table-toolbar">
+        <div class="sample-table-toolbar__content">
+            <strong>Columns</strong>
+            <TanStackColumnPanel Class="sample-column-panel"
+                                 OptionClass="sample-column-panel__option" />
+        </div>
+    </TanStackToolbar>
+
+    <TanStackColumn TItem="ServiceRow"
+                    Id="service"
+                    Header="Service"
+                    Value="@(row => row.Service)"
+                    Hideable="false"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="ServiceRow"
+                    Id="owner"
+                    Header="Owner"
+                    Value="@(row => row.Owner)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="ServiceRow"
+                    Id="environment"
+                    Header="Environment"
+                    Value="@(row => row.Environment)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="ServiceRow"
+                    Id="region"
+                    Header="Region"
+                    Value="@(row => row.Region)"
+                    Hidden="true"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="ServiceRow"
+                    Id="status"
+                    Header="Status"
+                    Value="@(row => row.Status)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="row">
+            <span class="status-pill @row.StatusClass">@row.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+</TanStackTable>
+
+<p class="sample-note">
+    Visible columns: @(ColumnVisibilityState.Count == 0 ? "loading" : string.Join(", ", ColumnVisibilityState.Where(column => column.Value).Select(column => column.Key)))
+</p>
+
+@code {
+    private IReadOnlyDictionary<string, bool> ColumnVisibilityState { get; set; } = new Dictionary<string, bool>();
+
+    private static readonly ServiceRow[] Rows =
+    [
+        new("Orders API", "Nadia", "Production", "East US", "Healthy", "status-pill--healthy"),
+        new("Billing Worker", "Owen", "Production", "Central US", "Warning", "status-pill--warning"),
+        new("Identity Gateway", "Sam", "Staging", "West US", "Error", "status-pill--error"),
+        new("Catalog Sync", "Mae", "Production", "North Europe", "Healthy", "status-pill--healthy")
+    ];
+
+    private Task OnColumnVisibilityChanged(IReadOnlyDictionary<string, bool> visibility)
+    {
+        ColumnVisibilityState = visibility;
+
+        return Task.CompletedTask;
+    }
+
+    private static string GetRowClass(ServiceRow row, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record ServiceRow(
+        string Service,
+        string Owner,
+        string Environment,
+        string Region,
+        string Status,
+        string StatusClass);
+}

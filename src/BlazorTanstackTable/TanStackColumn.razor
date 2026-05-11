@@ -18,7 +18,34 @@
     public RenderFragment<TItem>? CellTemplate { get; set; }
 
     [Parameter]
+    public RenderFragment? FilterTemplate { get; set; }
+
+    [Parameter]
     public Func<TItem, object?>? Value { get; set; }
+
+    [Parameter]
+    public Func<TItem, object?>? SearchValue { get; set; }
+
+    [Parameter]
+    public Func<TItem, object?>? SortValue { get; set; }
+
+    [Parameter]
+    public bool Searchable { get; set; } = true;
+
+    [Parameter]
+    public bool Filterable { get; set; } = true;
+
+    [Parameter]
+    public TanStackFilterMode FilterMode { get; set; } = TanStackFilterMode.Contains;
+
+    [Parameter]
+    public bool Sortable { get; set; } = true;
+
+    [Parameter]
+    public bool Hidden { get; set; }
+
+    [Parameter]
+    public bool Hideable { get; set; } = true;
 
     [Parameter]
     public string? Class { get; set; }
@@ -62,6 +89,16 @@
     internal object? GetValue(TItem item)
     {
         return Value?.Invoke(item);
+    }
+
+    internal object? GetSearchValue(TItem item)
+    {
+        return SearchValue?.Invoke(item) ?? GetValue(item);
+    }
+
+    internal object? GetSortValue(TItem item)
+    {
+        return SortValue?.Invoke(item) ?? GetValue(item);
     }
 
     public void Dispose()

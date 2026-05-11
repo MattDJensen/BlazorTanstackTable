@@ -1,0 +1,58 @@
+<div class="@ContainerClassValue" style="@ContainerStyleValue">
+    <input class="@InputClassValue"
+           style="@InputStyleValue"
+           type="search"
+           value="@Table?.SearchText"
+           placeholder="@PlaceholderValue"
+           @oninput="OnInput"
+           @attributes="AdditionalAttributes" />
+</div>
+
+@code {
+    [CascadingParameter]
+    public ITanStackTableContext? Table { get; set; }
+
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? InputClass { get; set; }
+
+    [Parameter]
+    public string? InputStyle { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? ContainerClassValue => Class ?? Table?.SearchContainerClass;
+
+    private string? ContainerStyleValue => Style ?? Table?.SearchContainerStyle;
+
+    private string? InputClassValue => InputClass ?? Table?.SearchInputClass;
+
+    private string? InputStyleValue => InputStyle ?? Table?.SearchInputStyle;
+
+    private string PlaceholderValue => Placeholder ?? Table?.SearchPlaceholder ?? "Search";
+
+    protected override void OnParametersSet()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackSearch)} must be declared inside a TanStackTable.");
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs args)
+    {
+        if (Table is not null)
+        {
+            await Table.SetSearchTextAsync(args.Value?.ToString());
+        }
+    }
+}

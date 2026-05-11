@@ -1,0 +1,122 @@
+@page "/sorting"
+@rendermode InteractiveServer
+
+<PageTitle>Sorting</PageTitle>
+
+<h1>Sorting</h1>
+
+<p class="intro">
+    Header clicks update TanStack sorting state. Shift-click headers to multi-sort.
+</p>
+
+<div class="sample-action-bar">
+    <button class="sample-action-button" type="button" @onclick="SortByDuration">Duration desc</button>
+    <button class="sample-action-button" type="button" @onclick="SortByStatusThenDuration">Status, then duration</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ClearSorts">Clear sorts</button>
+</div>
+
+<p class="sample-note">
+    Active sorts: @(Sorts.Count == 0 ? "none" : string.Join(", ", Sorts.Select(sort => $"{sort.Id} {(sort.Desc ? "desc" : "asc")}")))
+</p>
+
+<TanStackTable @ref="_table"
+               TItem="Deployment"
+               Items="@Deployments"
+               SortMode="TanStackSortMode.Multiple"
+               SortsChanged="OnSortsChanged"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    <TanStackColumn TItem="Deployment"
+                    Id="service"
+                    Header="Service"
+                    Value="@(deployment => deployment.Service)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="Deployment"
+                    Id="status"
+                    Header="Status"
+                    Value="@(deployment => deployment.Status)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="deployment">
+            <span class="status-pill @deployment.StatusClass">@deployment.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+
+    <TanStackColumn TItem="Deployment"
+                    Id="duration"
+                    Header="Duration"
+                    Value="@(deployment => deployment.DurationMs)"
+                    HeaderClass="sample-table__header sample-table__header--numeric"
+                    CellClass="sample-table__cell sample-table__cell--numeric" />
+
+    <TanStackColumn TItem="Deployment"
+                    Id="owner"
+                    Header="Owner"
+                    Value="@(deployment => deployment.Owner)"
+                    Sortable="false"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+</TanStackTable>
+
+@code {
+    private TanStackTable<Deployment>? _table;
+    private IReadOnlyList<TanStackSort> Sorts { get; set; } = [];
+
+    private static readonly Deployment[] Deployments =
+    [
+        new("Orders API", "Healthy", "status-pill--healthy", 112, "Nadia"),
+        new("Billing Worker", "Warning", "status-pill--warning", 420, "Owen"),
+        new("Identity Gateway", "Error", "status-pill--error", 785, "Sam"),
+        new("Catalog Sync", "Healthy", "status-pill--healthy", 95, "Mae"),
+        new("Audit Export", "Paused", "status-pill--paused", 260, "Priya"),
+        new("Orders Queue", "Error", "status-pill--error", 344, "Nadia")
+    ];
+
+    private async Task SortByDuration()
+    {
+        if (_table is not null)
+        {
+            await _table.SetSortAsync("duration", desc: true);
+        }
+    }
+
+    private async Task SortByStatusThenDuration()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearSortsAsync();
+            await _table.SetSortAsync("status");
+            await _table.SetSortAsync("duration", desc: true, append: true);
+        }
+    }
+
+    private async Task ClearSorts()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearSortsAsync();
+        }
+    }
+
+    private Task OnSortsChanged(IReadOnlyList<TanStackSort> sorts)
+    {
+        Sorts = sorts;
+
+        return Task.CompletedTask;
+    }
+
+    private static string GetRowClass(Deployment deployment, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Deployment(
+        string Service,
+        string Status,
+        string StatusClass,
+        int DurationMs,
+        string Owner);
+}

@@ -1,0 +1,50 @@
+<div class="@Class" style="@Style" @attributes="AdditionalAttributes">
+    @foreach (var column in Columns)
+    {
+        <label class="@OptionClass">
+            <input type="checkbox"
+                   checked="@column.Visible"
+                   disabled="@(!column.Hideable)"
+                   @onchange="args => SetColumnVisible(column.Id, args.Value is bool value && value)" />
+            <span>@column.Header</span>
+        </label>
+    }
+</div>
+
+@code {
+    [CascadingParameter]
+    public ITanStackTableContext? Table { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? OptionClass { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private IReadOnlyList<TanStackColumnVisibilityOption> Columns =>
+        Table?.GetColumnVisibilityOptions()
+            .Where(column => column.Hideable)
+            .ToArray() ?? [];
+
+    protected override void OnParametersSet()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumnPanel)} must be declared inside a TanStackTable.");
+        }
+    }
+
+    private async Task SetColumnVisible(string columnId, bool visible)
+    {
+        if (Table is not null)
+        {
+            await Table.SetColumnVisibleAsync(columnId, visible);
+        }
+    }
+}

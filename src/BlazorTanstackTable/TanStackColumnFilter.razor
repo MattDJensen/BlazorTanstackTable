@@ -1,0 +1,67 @@
+<div class="@ContainerClassValue" style="@ContainerStyleValue">
+    <input class="@InputClassValue"
+           style="@InputStyleValue"
+           type="search"
+           value="@Table?.GetColumnFilterValue(ColumnId)"
+           placeholder="@Placeholder"
+           disabled="@IsDisabled"
+           @oninput="OnInput"
+           @attributes="AdditionalAttributes" />
+</div>
+
+@code {
+    [CascadingParameter]
+    public ITanStackTableContext? Table { get; set; }
+
+    [Parameter, EditorRequired]
+    public string ColumnId { get; set; } = string.Empty;
+
+    [Parameter]
+    public string? Placeholder { get; set; }
+
+    [Parameter]
+    public string? Class { get; set; }
+
+    [Parameter]
+    public string? Style { get; set; }
+
+    [Parameter]
+    public string? InputClass { get; set; }
+
+    [Parameter]
+    public string? InputStyle { get; set; }
+
+    [Parameter(CaptureUnmatchedValues = true)]
+    public IReadOnlyDictionary<string, object>? AdditionalAttributes { get; set; }
+
+    private string? ContainerClassValue => Class ?? Table?.SearchContainerClass;
+
+    private string? ContainerStyleValue => Style ?? Table?.SearchContainerStyle;
+
+    private string? InputClassValue => InputClass ?? Table?.SearchInputClass;
+
+    private string? InputStyleValue => InputStyle ?? Table?.SearchInputStyle;
+
+    private bool IsDisabled => Table is not null && !Table.IsColumnFilterable(ColumnId);
+
+    protected override void OnParametersSet()
+    {
+        if (Table is null)
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumnFilter)} must be declared inside a TanStackTable.");
+        }
+
+        if (string.IsNullOrWhiteSpace(ColumnId))
+        {
+            throw new InvalidOperationException($"{nameof(TanStackColumnFilter)} requires a non-empty {nameof(ColumnId)}.");
+        }
+    }
+
+    private async Task OnInput(ChangeEventArgs args)
+    {
+        if (Table is not null)
+        {
+            await Table.SetColumnFilterValueAsync(ColumnId, args.Value?.ToString());
+        }
+    }
+}

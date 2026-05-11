@@ -1,0 +1,15 @@
+{
+  "name": "blazor-tanstack-table",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && esbuild ts/blazorTanstackTable.ts --bundle --format=esm --target=es2022 --outfile=wwwroot/blazorTanstackTable.js"
+  },
+  "dependencies": {
+    "@tanstack/table-core": "^8.21.3"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.9.0"
+  }
+}

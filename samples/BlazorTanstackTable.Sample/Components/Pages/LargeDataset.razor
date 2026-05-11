@@ -1,0 +1,106 @@
+@page "/large-dataset"
+@rendermode InteractiveServer
+
+<PageTitle>Large Dataset</PageTitle>
+
+<h1>Large Dataset</h1>
+
+<p class="intro">
+    This page renders 5,000 rows.
+</p>
+
+<TanStackTable TItem="MetricRow"
+               Items="@Rows"
+               Class="sample-table sample-table--dense"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass">
+    <TanStackToolbar Class="sample-table-toolbar">
+        <div class="sample-table-toolbar__content">
+            <strong>5,000 generated rows</strong>
+            <span class="sample-metric">Rows: @Rows.Length</span>
+        </div>
+    </TanStackToolbar>
+
+    <TanStackColumn TItem="MetricRow"
+                    Id="id"
+                    Header="ID"
+                    Value="@(row => row.Id)"
+                    Searchable="false"
+                    HeaderClass="sample-table__header sample-table__header--numeric"
+                    CellClass="sample-table__cell sample-table__cell--numeric" />
+
+    <TanStackColumn TItem="MetricRow"
+                    Id="service"
+                    Header="Service"
+                    Value="@(row => row.Service)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="MetricRow"
+                    Id="region"
+                    Header="Region"
+                    Value="@(row => row.Region)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="MetricRow"
+                    Id="status"
+                    Header="Status"
+                    Value="@(row => row.Status)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="row">
+            <span class="status-pill @row.StatusClass">@row.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+
+    <TanStackColumn TItem="MetricRow"
+                    Id="duration"
+                    Header="Duration"
+                    Value="@(row => row.DurationMs)"
+                    Searchable="false"
+                    HeaderClass="sample-table__header sample-table__header--numeric"
+                    CellClass="sample-table__cell sample-table__cell--numeric" />
+</TanStackTable>
+
+@code {
+    private static readonly string[] Services = ["Orders", "Billing", "Identity", "Catalog", "Audit", "Notifications"];
+    private static readonly string[] Regions = ["East US", "Central US", "West US", "North Europe"];
+    private static readonly (string Status, string Class)[] Statuses =
+    [
+        ("Healthy", "status-pill--healthy"),
+        ("Warning", "status-pill--warning"),
+        ("Error", "status-pill--error"),
+        ("Paused", "status-pill--paused")
+    ];
+
+    private static readonly MetricRow[] Rows = GenerateRows();
+
+    private static MetricRow[] GenerateRows()
+    {
+        return Enumerable.Range(1, 5000)
+            .Select(index =>
+            {
+                var status = Statuses[index % Statuses.Length];
+                var service = Services[index % Services.Length];
+                var region = Regions[index % Regions.Length];
+                var duration = 40 + (index * 17 % 950);
+
+                return new MetricRow(index, $"{service} {index:0000}", region, status.Status, status.Class, duration);
+            })
+            .ToArray();
+    }
+
+    private static string GetRowClass(MetricRow row, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record MetricRow(
+        int Id,
+        string Service,
+        string Region,
+        string Status,
+        string StatusClass,
+        int DurationMs);
+}
