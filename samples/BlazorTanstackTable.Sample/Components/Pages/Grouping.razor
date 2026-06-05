@@ -1,0 +1,150 @@
+@page "/grouping"
+@rendermode InteractiveServer
+
+<PageTitle>Grouping</PageTitle>
+
+<h1>Grouping</h1>
+
+<p class="intro">
+    Grouping is backed by TanStack's grouped row model, with Razor rendering the group header rows.
+</p>
+
+<div class="sample-action-bar">
+    <button class="sample-action-button" type="button" @onclick="GroupByStatus">Group by status</button>
+    <button class="sample-action-button" type="button" @onclick="GroupByRegionThenStatus">Region, then status</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ExpandGroups">Expand all</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="CollapseGroups">Collapse all</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ClearGrouping">Clear grouping</button>
+</div>
+
+<p class="sample-note">
+    Active groups: @(GroupBy.Count == 0 ? "none" : string.Join(", ", GroupBy))
+</p>
+
+<TanStackTable @ref="_table"
+               TItem="Deployment"
+               Items="@Deployments"
+               GroupByChanged="OnGroupByChanged"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass"
+               GroupRowClass="sample-group-row"
+               GroupCellClass="sample-group-cell">
+    <ChildContent>
+        <TanStackColumn TItem="Deployment"
+                        Id="service"
+                        Header="Service"
+                        Value="@(deployment => deployment.Service)"
+                        Groupable="false"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell sample-table__cell--strong" />
+
+        <TanStackColumn TItem="Deployment"
+                        Id="region"
+                        Header="Region"
+                        Value="@(deployment => deployment.Region)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell" />
+
+        <TanStackColumn TItem="Deployment"
+                        Id="status"
+                        Header="Status"
+                        Value="@(deployment => deployment.Status)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell">
+            <CellTemplate Context="deployment">
+                <span class="status-pill @deployment.StatusClass">@deployment.Status</span>
+            </CellTemplate>
+        </TanStackColumn>
+
+        <TanStackColumn TItem="Deployment"
+                        Id="duration"
+                        Header="Duration"
+                        Value="@(deployment => deployment.DurationMs)"
+                        HeaderClass="sample-table__header sample-table__header--numeric"
+                        CellClass="sample-table__cell sample-table__cell--numeric" />
+    </ChildContent>
+
+    <GroupHeaderTemplate Context="group">
+        <span class="sample-group-label" style="margin-left: @(group.Depth * 1.25)rem">
+            @group.Header: @group.Value
+        </span>
+        <span class="sample-group-count">@group.Count rows</span>
+    </GroupHeaderTemplate>
+</TanStackTable>
+
+@code {
+    private TanStackTable<Deployment>? _table;
+    private IReadOnlyList<string> GroupBy { get; set; } = [];
+
+    private static readonly Deployment[] Deployments =
+    [
+        new("Orders API", "East", "Healthy", "status-pill--healthy", 112),
+        new("Billing Worker", "Central", "Warning", "status-pill--warning", 420),
+        new("Identity Gateway", "West", "Error", "status-pill--error", 785),
+        new("Catalog Sync", "East", "Healthy", "status-pill--healthy", 95),
+        new("Audit Export", "Central", "Paused", "status-pill--paused", 260),
+        new("Orders Queue", "East", "Error", "status-pill--error", 344),
+        new("Notification Hub", "West", "Healthy", "status-pill--healthy", 138),
+        new("Ledger Sync", "Central", "Warning", "status-pill--warning", 512)
+    ];
+
+    private async Task GroupByStatus()
+    {
+        if (_table is not null)
+        {
+            await _table.SetGroupByAsync("status");
+        }
+    }
+
+    private async Task GroupByRegionThenStatus()
+    {
+        if (_table is not null)
+        {
+            await _table.SetGroupByAsync("region", "status");
+        }
+    }
+
+    private async Task ExpandGroups()
+    {
+        if (_table is not null)
+        {
+            await _table.ExpandAllGroupsAsync();
+        }
+    }
+
+    private async Task CollapseGroups()
+    {
+        if (_table is not null)
+        {
+            await _table.CollapseAllGroupsAsync();
+        }
+    }
+
+    private async Task ClearGrouping()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearGroupingAsync();
+        }
+    }
+
+    private Task OnGroupByChanged(IReadOnlyList<string> groupBy)
+    {
+        GroupBy = groupBy;
+
+        return Task.CompletedTask;
+    }
+
+    private static string GetRowClass(Deployment deployment, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Deployment(
+        string Service,
+        string Region,
+        string Status,
+        string StatusClass,
+        int DurationMs);
+}

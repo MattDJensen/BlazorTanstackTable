@@ -30,6 +30,9 @@
     public Func<TItem, object?>? SortValue { get; set; }
 
     [Parameter]
+    public Func<TItem, object?>? ExportValue { get; set; }
+
+    [Parameter]
     public bool Searchable { get; set; } = true;
 
     [Parameter]
@@ -42,10 +45,16 @@
     public bool Sortable { get; set; } = true;
 
     [Parameter]
+    public bool Groupable { get; set; } = true;
+
+    [Parameter]
     public bool Hidden { get; set; }
 
     [Parameter]
     public bool Hideable { get; set; } = true;
+
+    [Parameter]
+    public bool Exportable { get; set; } = true;
 
     [Parameter]
     public string? Class { get; set; }
@@ -99,6 +108,11 @@
     internal object? GetSortValue(TItem item)
     {
         return SortValue?.Invoke(item) ?? GetValue(item);
+    }
+
+    internal object? GetExportValue(TItem item)
+    {
+        return ExportValue?.Invoke(item) ?? GetValue(item);
     }
 
     public void Dispose()

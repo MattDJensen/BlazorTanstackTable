@@ -2618,6 +2618,17 @@ function getCoreRowModel() {
     return rowModel;
   }, getMemoOptions(table.options, "debugTable", "getRowModel", () => table._autoResetPageIndex()));
 }
+function getExpandedRowModel() {
+  return (table) => memo(() => [table.getState().expanded, table.getPreExpandedRowModel(), table.options.paginateExpandedRows], (expanded, rowModel, paginateExpandedRows) => {
+    if (!rowModel.rows.length || expanded !== true && !Object.keys(expanded != null ? expanded : {}).length) {
+      return rowModel;
+    }
+    if (!paginateExpandedRows) {
+      return rowModel;
+    }
+    return expandRows(rowModel);
+  }, getMemoOptions(table.options, "debugTable", "getExpandedRowModel"));
+}
 function expandRows(rowModel) {
   const expandedRows = [];
   const handleRow = (row) => {
@@ -2805,6 +2816,110 @@ function getFilteredRowModel() {
     return filterRows(rowModel.rows, filterRowsImpl, table);
   }, getMemoOptions(table.options, "debugTable", "getFilteredRowModel", () => table._autoResetPageIndex()));
 }
+function getGroupedRowModel() {
+  return (table) => memo(() => [table.getState().grouping, table.getPreGroupedRowModel()], (grouping, rowModel) => {
+    if (!rowModel.rows.length || !grouping.length) {
+      rowModel.rows.forEach((row) => {
+        row.depth = 0;
+        row.parentId = void 0;
+      });
+      return rowModel;
+    }
+    const existingGrouping = grouping.filter((columnId) => table.getColumn(columnId));
+    const groupedFlatRows = [];
+    const groupedRowsById = {};
+    const groupUpRecursively = function(rows, depth, parentId) {
+      if (depth === void 0) {
+        depth = 0;
+      }
+      if (depth >= existingGrouping.length) {
+        return rows.map((row) => {
+          row.depth = depth;
+          groupedFlatRows.push(row);
+          groupedRowsById[row.id] = row;
+          if (row.subRows) {
+            row.subRows = groupUpRecursively(row.subRows, depth + 1, row.id);
+          }
+          return row;
+        });
+      }
+      const columnId = existingGrouping[depth];
+      const rowGroupsMap = groupBy(rows, columnId);
+      const aggregatedGroupedRows = Array.from(rowGroupsMap.entries()).map((_ref, index) => {
+        let [groupingValue, groupedRows2] = _ref;
+        let id = `${columnId}:${groupingValue}`;
+        id = parentId ? `${parentId}>${id}` : id;
+        const subRows = groupUpRecursively(groupedRows2, depth + 1, id);
+        subRows.forEach((subRow) => {
+          subRow.parentId = id;
+        });
+        const leafRows = depth ? flattenBy(groupedRows2, (row2) => row2.subRows) : groupedRows2;
+        const row = createRow(table, id, leafRows[0].original, index, depth, void 0, parentId);
+        Object.assign(row, {
+          groupingColumnId: columnId,
+          groupingValue,
+          subRows,
+          leafRows,
+          getValue: (columnId2) => {
+            if (existingGrouping.includes(columnId2)) {
+              if (row._valuesCache.hasOwnProperty(columnId2)) {
+                return row._valuesCache[columnId2];
+              }
+              if (groupedRows2[0]) {
+                var _groupedRows$0$getVal;
+                row._valuesCache[columnId2] = (_groupedRows$0$getVal = groupedRows2[0].getValue(columnId2)) != null ? _groupedRows$0$getVal : void 0;
+              }
+              return row._valuesCache[columnId2];
+            }
+            if (row._groupingValuesCache.hasOwnProperty(columnId2)) {
+              return row._groupingValuesCache[columnId2];
+            }
+            const column = table.getColumn(columnId2);
+            const aggregateFn = column == null ? void 0 : column.getAggregationFn();
+            if (aggregateFn) {
+              row._groupingValuesCache[columnId2] = aggregateFn(columnId2, leafRows, groupedRows2);
+              return row._groupingValuesCache[columnId2];
+            }
+          }
+        });
+        subRows.forEach((subRow) => {
+          groupedFlatRows.push(subRow);
+          groupedRowsById[subRow.id] = subRow;
+        });
+        return row;
+      });
+      return aggregatedGroupedRows;
+    };
+    const groupedRows = groupUpRecursively(rowModel.rows, 0);
+    groupedRows.forEach((subRow) => {
+      groupedFlatRows.push(subRow);
+      groupedRowsById[subRow.id] = subRow;
+    });
+    return {
+      rows: groupedRows,
+      flatRows: groupedFlatRows,
+      rowsById: groupedRowsById
+    };
+  }, getMemoOptions(table.options, "debugTable", "getGroupedRowModel", () => {
+    table._queue(() => {
+      table._autoResetExpanded();
+      table._autoResetPageIndex();
+    });
+  }));
+}
+function groupBy(rows, columnId) {
+  const groupMap = /* @__PURE__ */ new Map();
+  return rows.reduce((map, row) => {
+    const resKey = `${row.getGroupingValue(columnId)}`;
+    const previous = map.get(resKey);
+    if (!previous) {
+      map.set(resKey, [row]);
+    } else {
+      previous.push(row);
+    }
+    return map;
+  }, groupMap);
+}
 function getPaginationRowModel(opts) {
   return (table) => memo(() => [table.getState().pagination, table.getPrePaginationRowModel(), table.options.paginateExpandedRows ? void 0 : table.getState().expanded], (pagination, rowModel) => {
     if (!rowModel.rows.length) {
@@ -2938,6 +3053,18 @@ function updateTableInstance(id, options) {
 function disposeTableInstance(id) {
   tableInstances.delete(id);
 }
+function downloadFile(fileName, contentType, content) {
+  const blob = new Blob([content], { type: contentType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = "none";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+}
 function buildTable(options) {
   const table = createConfiguredTable(options, normalizePageIndex(options));
   if (!options.enablePagination) {
@@ -2959,6 +3086,8 @@ function createConfiguredTable(options, pageIndex) {
       columnFilters: normalizeColumnFilters(options),
       columnVisibility: options.columnVisibility ?? {},
       sorting: normalizeSorting(options),
+      grouping: normalizeGrouping(options),
+      expanded: options.expanded ? true : {},
       pagination: {
         pageIndex,
         pageSize: normalizePageSize(options)
@@ -2971,6 +3100,8 @@ function createConfiguredTable(options, pageIndex) {
     globalFilterFn,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getGroupedRowModel: getGroupedRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
     getSortedRowModel: getSortedRowModel(),
     ...options.enablePagination ? { getPaginationRowModel: getPaginationRowModel() } : {}
   });
@@ -2988,10 +3119,17 @@ function buildColumns(columns, globalFilterFn) {
     enableColumnFilter: column.enableColumnFilter,
     enableHiding: column.enableHiding,
     enableGlobalFilter: column.enableGlobalFilter,
+    enableGrouping: column.enableGrouping,
     enableSorting: column.enableSorting,
     filterFn: getColumnFilterFn(column, globalFilterFn),
     sortingFn: compareColumnValues
   }));
+}
+function normalizeGrouping(options) {
+  const groupableColumns = new Set(
+    (options.columns ?? []).filter((column) => column.enableGrouping).map((column) => column.id)
+  );
+  return (options.grouping ?? []).filter((columnId) => groupableColumns.has(columnId));
 }
 function getColumnFilterFn(column, fallbackFilterFn) {
   if (column.filterMode === "Equals") {
@@ -3068,11 +3206,7 @@ function getSortValue(row, columnId) {
   return row.sortValues?.[columnId] ?? row.values?.[columnId];
 }
 function getRowIndexes(id) {
-  const table = tableInstances.get(id);
-  if (!table) {
-    return [];
-  }
-  return table.getRowModel().rows.map((row) => row.original.index);
+  return getDisplayRows(id).filter((row) => row.type === "data" && row.rowIndex !== void 0).map((row) => row.rowIndex);
 }
 function getVisibleColumnIds(id) {
   const table = tableInstances.get(id);
@@ -3086,7 +3220,41 @@ function getFilteredRowIndexes(id) {
   if (!table) {
     return [];
   }
-  return table.getPrePaginationRowModel().rows.map((row) => row.original.index);
+  return table.getPrePaginationRowModel().flatRows.filter((row) => !row.getIsGrouped()).map((row) => row.original.index);
+}
+function getDisplayRows(id) {
+  const table = tableInstances.get(id);
+  if (!table) {
+    return [];
+  }
+  return table.getRowModel().rows.map(toDisplayRow);
+}
+function toDisplayRow(row) {
+  if (!row.getIsGrouped()) {
+    return {
+      type: "data",
+      id: row.id,
+      depth: row.depth,
+      rowIndex: row.original.index
+    };
+  }
+  const groupingColumnId = getGroupingColumnId(row);
+  return {
+    type: "group",
+    id: row.id,
+    depth: row.depth,
+    groupColumnId: groupingColumnId,
+    groupValue: getGroupingValue(row, groupingColumnId),
+    leafRowCount: row.getLeafRows().length
+  };
+}
+function getGroupingColumnId(row) {
+  return String(row.groupingColumnId ?? "");
+}
+function getGroupingValue(row, columnId) {
+  const rowWithGroupingValue = row;
+  const value = rowWithGroupingValue.groupingValue ?? (columnId ? row.getValue(columnId) : void 0);
+  return value === null || value === void 0 ? "" : String(value);
 }
 function getTableResult(id) {
   const table = tableInstances.get(id);
@@ -3097,6 +3265,7 @@ function getTableResult(id) {
     rowIndexes: getRowIndexes(id),
     filteredRowIndexes: getFilteredRowIndexes(id),
     visibleColumnIds: getVisibleColumnIds(id),
+    displayRows: getDisplayRows(id),
     pageIndex: pagination.pageIndex,
     pageSize: pagination.pageSize,
     pageCount: table?.getPageCount() ?? 0,
@@ -3106,6 +3275,7 @@ function getTableResult(id) {
 export {
   createTableInstance,
   disposeTableInstance,
+  downloadFile,
   updateTableInstance
 };
 /*! Bundled license information:

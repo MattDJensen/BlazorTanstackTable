@@ -1,0 +1,182 @@
+@page "/excel-export"
+@rendermode InteractiveServer
+
+<PageTitle>Excel Export</PageTitle>
+
+<h1>Excel Export</h1>
+
+<p class="intro">
+    Export uses the current TanStack row state and visible/exportable columns by default.
+</p>
+
+<div class="sample-action-bar">
+    <button class="sample-action-button" type="button" @onclick="ExportFiltered">Export filtered rows</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ExportCurrentPage">Export current page</button>
+    <button class="sample-action-button sample-action-button--secondary" type="button" @onclick="ExportAll">Export all source rows</button>
+</div>
+
+<TanStackTable @ref="_table"
+               TItem="Invoice"
+               Items="@Invoices"
+               ShowPager="true"
+               PageSize="5"
+               PageSizeOptions="@PageSizeOptions"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass"
+               PagerClass="sample-pager"
+               PagerButtonClass="sample-pager__button"
+               PagerSelectClass="sample-pager__select">
+    <TanStackToolbar Class="sample-table-toolbar">
+        <div class="sample-filter-toolbar">
+            <label>
+                <span>Search</span>
+                <TanStackSearch Placeholder="Search invoices"
+                                InputClass="sample-search-input sample-search-input--compact" />
+            </label>
+
+            <label>
+                <span>Status</span>
+                <TanStackColumnValueFilter ColumnId="status"
+                                           SelectClass="sample-header-select"
+                                           AllText="All statuses" />
+            </label>
+        </div>
+    </TanStackToolbar>
+
+    <TanStackColumn TItem="Invoice"
+                    Id="invoice"
+                    Header="Invoice"
+                    Value="@(invoice => invoice.Number)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell sample-table__cell--strong" />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="customer"
+                    Header="Customer"
+                    Value="@(invoice => invoice.Customer)"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="status"
+                    Header="Status"
+                    Value="@(invoice => invoice.Status)"
+                    FilterMode="TanStackFilterMode.Equals"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate Context="invoice">
+            <span class="status-pill @invoice.StatusClass">@invoice.Status</span>
+        </CellTemplate>
+    </TanStackColumn>
+
+    <TanStackColumn TItem="Invoice"
+                    Id="internalCode"
+                    Header="Internal Code"
+                    Value="@(invoice => invoice.InternalCode)"
+                    Hidden="true"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell" />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="amount"
+                    Header="Amount"
+                    Value="@(invoice => invoice.Amount)"
+                    ExportValue='@(invoice => invoice.Amount.ToString("C"))'
+                    HeaderClass="sample-table__header sample-table__header--numeric"
+                    CellClass="sample-table__cell sample-table__cell--numeric" />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="actions"
+                    Header="Actions"
+                    Value="@(invoice => string.Empty)"
+                    Searchable="false"
+                    Sortable="false"
+                    Filterable="false"
+                    Exportable="false"
+                    HeaderClass="sample-table__header"
+                    CellClass="sample-table__cell">
+        <CellTemplate>
+            <button class="sample-link-button" type="button">Open</button>
+        </CellTemplate>
+    </TanStackColumn>
+</TanStackTable>
+
+@code {
+    private static readonly int[] PageSizeOptions = [5, 10, 20];
+    private TanStackTable<Invoice>? _table;
+
+    private static readonly Invoice[] Invoices = Enumerable.Range(1, 24)
+        .Select(index =>
+        {
+            var status = index % 7 == 0 ? "Error" : index % 4 == 0 ? "Review" : index % 3 == 0 ? "Active" : "Paused";
+            var statusClass = status switch
+            {
+                "Error" => "status-pill--error",
+                "Review" => "status-pill--review",
+                "Active" => "status-pill--active",
+                _ => "status-pill--paused"
+            };
+
+            return new Invoice(
+                $"INV-{2026}-{index:000}",
+                $"Customer {index % 8 + 1}",
+                status,
+                statusClass,
+                $"INT-{index * 19:0000}",
+                275 + index * 41.35m);
+        })
+        .ToArray();
+
+    private async Task ExportFiltered()
+    {
+        if (_table is not null)
+        {
+            await _table.ExportToExcelAsync(new()
+            {
+                FileName = "filtered-invoices.xls",
+                WorksheetName = "Filtered Invoices"
+            });
+        }
+    }
+
+    private async Task ExportCurrentPage()
+    {
+        if (_table is not null)
+        {
+            await _table.ExportToExcelAsync(new()
+            {
+                FileName = "invoice-page.xls",
+                WorksheetName = "Current Page",
+                RowScope = TanStackExcelExportRowScope.CurrentPage
+            });
+        }
+    }
+
+    private async Task ExportAll()
+    {
+        if (_table is not null)
+        {
+            await _table.ExportToExcelAsync(new()
+            {
+                FileName = "all-invoices.xls",
+                WorksheetName = "All Invoices",
+                RowScope = TanStackExcelExportRowScope.All,
+                IncludeHiddenColumns = true
+            });
+        }
+    }
+
+    private static string GetRowClass(Invoice invoice, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record Invoice(
+        string Number,
+        string Customer,
+        string Status,
+        string StatusClass,
+        string InternalCode,
+        decimal Amount);
+}

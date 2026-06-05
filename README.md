@@ -15,6 +15,9 @@ The goal is to let Razor components define table columns, templates, toolbar con
 - `/sorting` - TanStack-backed sorting with clickable headers
 - `/column-visibility` - column helper panel, hidden columns, and non-hideable columns
 - `/pagination` - TanStack-backed client-side pagination with page size options
+- `/server-side-pagination` - server data callback with paging, search, filters, and sorting state
+- `/excel-export` - Excel-compatible export for filtered/current/all rows
+- `/grouping` - TanStack-backed grouping with Razor group header templates
 - `/large-dataset` - 5,000-row performance baseline
 
 ## Docs

@@ -1,13 +1,16 @@
 import {
   createTable,
   getCoreRowModel,
+  getExpandedRowModel,
   getFilteredRowModel,
+  getGroupedRowModel,
   getPaginationRowModel,
   getSortedRowModel
 } from "@tanstack/table-core";
 import type {
   ColumnDef,
   FilterFn,
+  Row,
   SortingFn,
   Table
 } from "@tanstack/table-core";
@@ -18,6 +21,8 @@ interface TanStackOptions {
   columnFilters?: TanStackColumnFilter[];
   columnVisibility?: Record<string, boolean>;
   sorting?: TanStackSort[];
+  grouping?: string[];
+  expanded?: boolean;
   enablePagination?: boolean;
   pageIndex?: number;
   pageSize?: number;
@@ -37,6 +42,7 @@ interface TanStackColumnOptions {
   enableColumnFilter: boolean;
   enableSorting: boolean;
   enableHiding: boolean;
+  enableGrouping: boolean;
   filterMode?: "Contains" | "Equals";
 }
 
@@ -55,10 +61,21 @@ interface TanStackCreateResult {
   rowIndexes: number[];
   filteredRowIndexes: number[];
   visibleColumnIds: string[];
+  displayRows: TanStackDisplayRow[];
   pageIndex: number;
   pageSize: number;
   pageCount: number;
   rowCount: number;
+}
+
+interface TanStackDisplayRow {
+  type: "data" | "group";
+  id: string;
+  depth: number;
+  rowIndex?: number;
+  groupColumnId?: string;
+  groupValue?: string;
+  leafRowCount?: number;
 }
 
 const tableInstances = new Map<string, Table<TanStackRow>>();
@@ -79,6 +96,22 @@ export function updateTableInstance(id: string, options: TanStackOptions): TanSt
 
 export function disposeTableInstance(id: string): void {
   tableInstances.delete(id);
+}
+
+export function downloadFile(fileName: string, contentType: string, content: string): void {
+  const blob = new Blob([content], { type: contentType });
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+
+  anchor.href = url;
+  anchor.download = fileName;
+  anchor.style.display = "none";
+
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+
+  URL.revokeObjectURL(url);
 }
 
 function buildTable(options: TanStackOptions): Table<TanStackRow> {
@@ -108,6 +141,8 @@ function createConfiguredTable(options: TanStackOptions, pageIndex: number): Tab
       columnFilters: normalizeColumnFilters(options),
       columnVisibility: options.columnVisibility ?? {},
       sorting: normalizeSorting(options),
+      grouping: normalizeGrouping(options),
+      expanded: options.expanded ? true : {},
       pagination: {
         pageIndex,
         pageSize: normalizePageSize(options)
@@ -119,6 +154,8 @@ function createConfiguredTable(options: TanStackOptions, pageIndex: number): Tab
     globalFilterFn,
     getCoreRowModel: getCoreRowModel(),
     getFilteredRowModel: getFilteredRowModel(),
+    getGroupedRowModel: getGroupedRowModel(),
+    getExpandedRowModel: getExpandedRowModel(),
     getSortedRowModel: getSortedRowModel(),
     ...(options.enablePagination ? { getPaginationRowModel: getPaginationRowModel() } : {})
   });
@@ -139,10 +176,22 @@ function buildColumns(columns: TanStackColumnOptions[], globalFilterFn: FilterFn
     enableColumnFilter: column.enableColumnFilter,
     enableHiding: column.enableHiding,
     enableGlobalFilter: column.enableGlobalFilter,
+    enableGrouping: column.enableGrouping,
     enableSorting: column.enableSorting,
     filterFn: getColumnFilterFn(column, globalFilterFn),
     sortingFn: compareColumnValues
   }));
+}
+
+function normalizeGrouping(options: TanStackOptions): string[] {
+  const groupableColumns = new Set(
+    (options.columns ?? [])
+      .filter(column => column.enableGrouping)
+      .map(column => column.id)
+  );
+
+  return (options.grouping ?? [])
+    .filter(columnId => groupableColumns.has(columnId));
 }
 
 function getColumnFilterFn(column: TanStackColumnOptions, fallbackFilterFn: FilterFn<TanStackRow>): FilterFn<TanStackRow> {
@@ -255,13 +304,9 @@ function getSortValue(row: TanStackRow, columnId: string): unknown {
 }
 
 function getRowIndexes(id: string): number[] {
-  const table = tableInstances.get(id);
-
-  if (!table) {
-    return [];
-  }
-
-  return table.getRowModel().rows.map(row => row.original.index);
+  return getDisplayRows(id)
+    .filter(row => row.type === "data" && row.rowIndex !== undefined)
+    .map(row => row.rowIndex!);
 }
 
 function getVisibleColumnIds(id: string): string[] {
@@ -281,7 +326,52 @@ function getFilteredRowIndexes(id: string): number[] {
     return [];
   }
 
-  return table.getPrePaginationRowModel().rows.map(row => row.original.index);
+  return table.getPrePaginationRowModel().flatRows
+    .filter(row => !row.getIsGrouped())
+    .map(row => row.original.index);
+}
+
+function getDisplayRows(id: string): TanStackDisplayRow[] {
+  const table = tableInstances.get(id);
+
+  if (!table) {
+    return [];
+  }
+
+  return table.getRowModel().rows.map(toDisplayRow);
+}
+
+function toDisplayRow(row: Row<TanStackRow>): TanStackDisplayRow {
+  if (!row.getIsGrouped()) {
+    return {
+      type: "data",
+      id: row.id,
+      depth: row.depth,
+      rowIndex: row.original.index
+    };
+  }
+
+  const groupingColumnId = getGroupingColumnId(row);
+
+  return {
+    type: "group",
+    id: row.id,
+    depth: row.depth,
+    groupColumnId: groupingColumnId,
+    groupValue: getGroupingValue(row, groupingColumnId),
+    leafRowCount: row.getLeafRows().length
+  };
+}
+
+function getGroupingColumnId(row: Row<TanStackRow>): string {
+  return String((row as Row<TanStackRow> & { groupingColumnId?: unknown }).groupingColumnId ?? "");
+}
+
+function getGroupingValue(row: Row<TanStackRow>, columnId: string): string {
+  const rowWithGroupingValue = row as Row<TanStackRow> & { groupingValue?: unknown };
+  const value = rowWithGroupingValue.groupingValue ?? (columnId ? row.getValue(columnId) : undefined);
+
+  return value === null || value === undefined ? "" : String(value);
 }
 
 function getTableResult(id: string): TanStackCreateResult {
@@ -294,6 +384,7 @@ function getTableResult(id: string): TanStackCreateResult {
     rowIndexes: getRowIndexes(id),
     filteredRowIndexes: getFilteredRowIndexes(id),
     visibleColumnIds: getVisibleColumnIds(id),
+    displayRows: getDisplayRows(id),
     pageIndex: pagination.pageIndex,
     pageSize: pagination.pageSize,
     pageCount: table?.getPageCount() ?? 0,

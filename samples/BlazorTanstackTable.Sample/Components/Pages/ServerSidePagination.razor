@@ -1,0 +1,184 @@
+@page "/server-side-pagination"
+@rendermode InteractiveServer
+
+<PageTitle>Server-Side Pagination</PageTitle>
+
+<h1>Server-Side Pagination</h1>
+
+<p class="intro">
+    Server data callbacks receive the table state and return only the current page of rows.
+</p>
+
+<TanStackTable TItem="OrderRow"
+               ServerData="LoadOrders"
+               ShowPager="true"
+               PageSizeOptions="@PageSizeOptions"
+               SortMode="TanStackSortMode.Multiple"
+               Class="sample-table"
+               HeaderClass="sample-table__head"
+               RowClassSelector="GetRowClass"
+               PagerClass="sample-pager"
+               PagerButtonClass="sample-pager__button"
+               PagerSelectClass="sample-pager__select">
+    <ChildContent>
+        <TanStackToolbar Class="sample-table-toolbar">
+            <div class="sample-filter-toolbar">
+                <label>
+                    <span>Search</span>
+                    <TanStackSearch Placeholder="Search orders"
+                                    InputClass="sample-search-input sample-search-input--compact" />
+                </label>
+
+                <label>
+                    <span>Status</span>
+                    <TanStackColumnFilter ColumnId="status"
+                                          Placeholder="Filter status"
+                                          InputClass="sample-search-input sample-search-input--compact" />
+                </label>
+            </div>
+        </TanStackToolbar>
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="order"
+                        Header="Order"
+                        Value="@(order => order.OrderNumber)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell sample-table__cell--strong" />
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="customer"
+                        Header="Customer"
+                        Value="@(order => order.Customer)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell" />
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="region"
+                        Header="Region"
+                        Value="@(order => order.Region)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell" />
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="status"
+                        Header="Status"
+                        Value="@(order => order.Status)"
+                        HeaderClass="sample-table__header"
+                        CellClass="sample-table__cell">
+            <CellTemplate Context="order">
+                <span class="status-pill @order.StatusClass">@order.Status</span>
+            </CellTemplate>
+        </TanStackColumn>
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="total"
+                        Header="Total"
+                        Value="@(order => order.Total)"
+                        HeaderClass="sample-table__header sample-table__header--numeric"
+                        CellClass="sample-table__cell sample-table__cell--numeric" />
+    </ChildContent>
+
+    <LoadingTemplate>
+        <span class="sample-metric">Loading orders...</span>
+    </LoadingTemplate>
+</TanStackTable>
+
+@code {
+    private static readonly int[] PageSizeOptions = [10, 25, 50];
+
+    private static readonly OrderRow[] Orders = Enumerable.Range(1, 240)
+        .Select(index =>
+        {
+            var status = index % 13 == 0 ? "Error" : index % 5 == 0 ? "Review" : index % 3 == 0 ? "Active" : "Paused";
+            var statusClass = status switch
+            {
+                "Error" => "status-pill--error",
+                "Review" => "status-pill--review",
+                "Active" => "status-pill--active",
+                _ => "status-pill--paused"
+            };
+
+            return new OrderRow(
+                $"ORD-{10_000 + index}",
+                $"Customer {index % 37 + 1:00}",
+                index % 4 == 0 ? "East" : index % 4 == 1 ? "Central" : index % 4 == 2 ? "West" : "North",
+                status,
+                statusClass,
+                120 + index * 8.75m);
+        })
+        .ToArray();
+
+    private static async Task<TanStackTableData<OrderRow>> LoadOrders(TanStackTableState state)
+    {
+        await Task.Delay(150, state.CancellationToken);
+
+        IEnumerable<OrderRow> query = Orders;
+
+        if (!string.IsNullOrWhiteSpace(state.SearchText))
+        {
+            query = query.Where(order =>
+                Contains(order.OrderNumber, state.SearchText) ||
+                Contains(order.Customer, state.SearchText) ||
+                Contains(order.Region, state.SearchText) ||
+                Contains(order.Status, state.SearchText));
+        }
+
+        if (state.Filters.TryGetValue("status", out var statusFilter) &&
+            !string.IsNullOrWhiteSpace(statusFilter))
+        {
+            query = query.Where(order => Contains(order.Status, statusFilter));
+        }
+
+        query = ApplySorts(query, state.Sorts);
+
+        var total = query.Count();
+        var page = query
+            .Skip(state.PageIndex * state.PageSize)
+            .Take(state.PageSize)
+            .ToArray();
+
+        return new TanStackTableData<OrderRow>(page, total);
+    }
+
+    private static IEnumerable<OrderRow> ApplySorts(IEnumerable<OrderRow> query, IReadOnlyList<TanStackSort> sorts)
+    {
+        IOrderedEnumerable<OrderRow>? ordered = null;
+
+        foreach (var sort in sorts)
+        {
+            Func<OrderRow, object?> selector = sort.Id switch
+            {
+                "order" => order => order.OrderNumber,
+                "customer" => order => order.Customer,
+                "region" => order => order.Region,
+                "status" => order => order.Status,
+                "total" => order => order.Total,
+                _ => order => order.OrderNumber
+            };
+
+            ordered = ordered is null
+                ? sort.Desc ? query.OrderByDescending(selector) : query.OrderBy(selector)
+                : sort.Desc ? ordered.ThenByDescending(selector) : ordered.ThenBy(selector);
+        }
+
+        return ordered ?? query;
+    }
+
+    private static bool Contains(string value, string searchText)
+    {
+        return value.Contains(searchText, StringComparison.OrdinalIgnoreCase);
+    }
+
+    private static string GetRowClass(OrderRow order, int index)
+    {
+        return index % 2 == 0 ? "sample-table__row" : "sample-table__row sample-table__row--alt";
+    }
+
+    private sealed record OrderRow(
+        string OrderNumber,
+        string Customer,
+        string Region,
+        string Status,
+        string StatusClass,
+        decimal Total);
+}

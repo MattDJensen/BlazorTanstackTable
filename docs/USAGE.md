@@ -478,6 +478,199 @@ Pagination state and methods:
 
 `FilteredItems` and `FilteredRows` remain the full filtered/sorted row set. The table body renders the current page rows when pagination is enabled.
 
+## Server-Side Data
+
+Use `ServerData` when the table should request only the current page from application code. The callback receives the current table state and returns items plus the total item count after server-side search, filters, and sorting.
+
+```razor
+<TanStackTable TItem="OrderRow"
+               ServerData="LoadOrders"
+               ShowPager="true"
+               PageSizeOptions="@pageSizeOptions">
+    <ChildContent>
+        <TanStackToolbar>
+            <TanStackSearch Placeholder="Search orders" />
+            <TanStackColumnFilter ColumnId="status"
+                                  Placeholder="Filter status" />
+        </TanStackToolbar>
+
+        <TanStackColumn TItem="OrderRow"
+                        Id="order"
+                        Header="Order"
+                        Value="@(order => order.OrderNumber)" />
+    </ChildContent>
+
+    <LoadingTemplate>
+        <span>Loading orders...</span>
+    </LoadingTemplate>
+</TanStackTable>
+
+@code {
+    private static Task<TanStackTableData<OrderRow>> LoadOrders(TanStackTableState state)
+    {
+        var query = Orders.AsEnumerable();
+
+        var total = query.Count();
+        var page = query
+            .Skip(state.PageIndex * state.PageSize)
+            .Take(state.PageSize)
+            .ToArray();
+
+        return Task.FromResult(new TanStackTableData<OrderRow>(page, total));
+    }
+}
+```
+
+Server data parameters:
+
+- `ServerData`: callback used to load table data from application code.
+- `ManualPagination`, `ManualSorting`, `ManualFiltering`: disable client-side row-model work for the matching feature. These are automatically treated as enabled when `ServerData` is set.
+- `Loading`: externally controlled loading flag.
+- `LoadingTemplate`: custom content rendered in the table body while loading.
+
+`TanStackTableState` includes:
+
+- `PageIndex`
+- `PageSize`
+- `Sorts`
+- `Filters`
+- `SearchText`
+- `GroupBy`
+- `CancellationToken`
+
+`TanStackTableData<TItem>` includes:
+
+- `Items`: rows for the current page.
+- `TotalItemCount`: total rows after server-side search, filters, and sorting.
+
+## Excel Export
+
+Call `ExportToExcelAsync` on a table reference to download an Excel-compatible `.xls` file. By default, export uses filtered/sorted rows and currently visible/exportable columns.
+
+```razor
+<button type="button" @onclick="ExportInvoices">Export</button>
+
+<TanStackTable @ref="_table" TItem="Invoice" Items="@invoices">
+    <TanStackColumn TItem="Invoice"
+                    Id="number"
+                    Header="Invoice"
+                    Value="@(invoice => invoice.Number)" />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="amount"
+                    Header="Amount"
+                    Value="@(invoice => invoice.Amount)"
+                    ExportValue='@(invoice => invoice.Amount.ToString("C"))' />
+
+    <TanStackColumn TItem="Invoice"
+                    Id="actions"
+                    Header="Actions"
+                    Value="@(invoice => string.Empty)"
+                    Exportable="false" />
+</TanStackTable>
+
+@code {
+    private TanStackTable<Invoice>? _table;
+
+    private async Task ExportInvoices()
+    {
+        if (_table is not null)
+        {
+            await _table.ExportToExcelAsync(new()
+            {
+                FileName = "invoices.xls",
+                WorksheetName = "Invoices"
+            });
+        }
+    }
+}
+```
+
+Export options:
+
+- `FileName`: downloaded file name.
+- `WorksheetName`: Excel worksheet name.
+- `RowScope`: `Filtered`, `CurrentPage`, or `All`.
+- `IncludeHiddenColumns`: includes hidden but exportable columns.
+- `IncludeColumnHeaders`: includes the header row.
+
+Column export parameters:
+
+- `Exportable`: excludes a column from export when `false`.
+- `ExportValue`: custom value used for export.
+
+## Grouping
+
+Grouping is backed by TanStack Table grouping and expanded row models. Use `GroupBy` for initial/controlled grouping or a table reference for imperative grouping.
+
+```razor
+<button type="button" @onclick="GroupByStatus">Group by status</button>
+<button type="button" @onclick="ClearGrouping">Clear</button>
+
+<TanStackTable @ref="_table"
+               TItem="Deployment"
+               Items="@deployments"
+               GroupByChanged="OnGroupByChanged"
+               GroupRowClass="group-row"
+               GroupCellClass="group-cell">
+    <ChildContent>
+        <TanStackColumn TItem="Deployment"
+                        Id="service"
+                        Header="Service"
+                        Value="@(deployment => deployment.Service)"
+                        Groupable="false" />
+
+        <TanStackColumn TItem="Deployment"
+                        Id="status"
+                        Header="Status"
+                        Value="@(deployment => deployment.Status)" />
+    </ChildContent>
+
+    <GroupHeaderTemplate Context="group">
+        <strong>@group.Header: @group.Value</strong>
+        <span>@group.Count rows</span>
+    </GroupHeaderTemplate>
+</TanStackTable>
+
+@code {
+    private TanStackTable<Deployment>? _table;
+
+    private async Task GroupByStatus()
+    {
+        if (_table is not null)
+        {
+            await _table.SetGroupByAsync("status");
+        }
+    }
+
+    private async Task ClearGrouping()
+    {
+        if (_table is not null)
+        {
+            await _table.ClearGroupingAsync();
+        }
+    }
+}
+```
+
+Grouping parameters:
+
+- `Groupable`: enables or disables grouping at the table level.
+- `GroupBy` / `GroupByChanged`: current grouped column IDs.
+- `GroupHeaderTemplate`: custom group header row content.
+- `GroupRowClass`, `GroupRowStyle`, `GroupCellClass`, `GroupCellStyle`: group row styling hooks.
+
+Column grouping parameter:
+
+- `Groupable`: enables or disables grouping for an individual column.
+
+Grouping methods:
+
+- `SetGroupByAsync(columnIds)`: groups by one or more column IDs.
+- `ClearGroupingAsync()`: removes grouping.
+- `ExpandAllGroupsAsync()`: expands all grouped rows.
+- `CollapseAllGroupsAsync()`: collapses all grouped rows.
+
 ## Placeable Search
 
 `TanStackSearch` can be placed manually anywhere inside a `TanStackTable`, including inside `TanStackToolbar`.
